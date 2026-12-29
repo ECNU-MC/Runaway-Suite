@@ -1,0 +1,646 @@
+# Runaway Suite 技术设计（DRD）
+
+> 依据：`docs/PRD.md` v0.6。目标版本：Minecraft 26.3、NeoForge 26.3.0.119、Java 25。
+>
+> 本文用于指导实现，不重复 PRD 的规则与验收口径；规则冲突时以 PRD 和已确认决策为准。
+
+## 1. 已确认的设计决策
+
+| 编号 | 决策 | 设计影响 |
+| --- | --- | --- |
+| D1 | `runaway-core` 作为共享内核 | 其他模块依赖 core；功能模块之间不直接依赖，只通过 core 的服务接口和事件协作；缺失可选模块时降级。 |
+| D2 | P0 裁判台只做命令，高风险操作二次确认 | `runaway-referee` 不实现裁判客户端 GUI；命令先返回确认令牌，确认后执行；待确认动作只保存在内存。 |
+| D3 | 除任务外使用 TOML，任务使用数据包 JSON | 人数、名单、点位、冷却、分值等放 NeoForge server TOML；任务定义以数据包资源形式加载，类似原版配方。证据包、导出、留痕、配置哈希只输出 INFO 日志，不实现独立证据文件或强一致审计系统。 |
+| D4 | 飞行猎人复用不可捕获猎人 | 不建立 `FlyingHunter` 状态、实体或独立命令；`hunterCaptureEnabled=false` 的猎人同时覆盖不可捕获猎人和飞行猎人。飞行器由 Immersive Aircraft 和工作人员处理，模组不接入该模组，也不实现飞行能力。任务 4 以配置的非捕获猎人目标/烟花箱计数判定，不区分飞行与非飞行。任务 1 结束时假猎人退场由工作人员执行，模组在任务清理阶段清理其绑定任务物品并记录日志。 |
+| D5 | 被捕获或 65:00 撤离失败时立即折算 | 出局事件发生时立即把逃走者个人分结算为 `floor(捕获前总分 × 10%)`，之后停止存活计分；捕获事件不给猎人增加个人分。 |
+
+## 2. 模块边界与依赖
+
+### 2.1 模块职责
+
+| 模块 | 优先级 | 职责 | 对外提供 |
+| --- | --- | --- | --- |
+| `runaway-core` | P0 | 比赛状态机、权威时钟、暂停、起跑 15 秒计时、捕获生效状态、出局记录、服务注册、公共 API 与事件 | `MatchApi`、`RunawayServices`、公共事件与数据类型 |
+| `runaway-roster` | P0 | 名单导入、学校、角色、队长、内鬼标签、猎人的 `hunterCaptureEnabled`、DQ 标记、密告封禁标记 | `RosterApi` |
+| `runaway-hunter` | P0 | 空手左键捕获校验、8 秒冷却、一次挥击一个主目标、有效捕获计数、最佳猎人数据 | `HunterApi` |
+| `runaway-terminal` | P0 | 任务 JSON 加载与冻结、任务发布/停止/到期/清理、组队登记、红包警报状态、指认进度、烟花箱进度 | `TaskApi` |
+| `runaway-items` | P0 | 任务物品、NPC、烟花箱、指认装置、撤离信标；交互与防复制；撤离引导 | 物品/方块/实体注册与交互 |
+| `runaway-score` | P0 | 个人积分账本、实时总分、重算校验、个人榜/最佳逃跑者排序、判罚与追加更正 | `ScoreApi` |
+| `runaway-isolation` | P0 | 出局隔离观赛、客户端信息隐藏、服务端旁观/传送限制、重连后恢复隔离 | `IsolationApi` |
+| `runaway-referee` | P0 | `/runaway` 裁判命令、二次确认、申诉登记与结论、导出到日志 | 服务端命令 |
+| `runaway-hud` | P1 | 选手 HUD、终端界面、服务端到客户端快照；不提供透视或雷达 | 客户端界面 |
+| `runaway-recovery` | P1 | 掉线保护窗口、恢复次数、恢复协调 | `RecoveryApi` |
+| `runaway-qte` | P1 | 可选 QTE 会话与步骤计时 | `QteApi` |
+| `runaway-broadcast` | P2 | 只读赛事数据快照，供导播扩展使用 | 只读数据 |
+
+### 2.2 依赖规则
+
+- 根工程继续只做聚合，通过 Jar-in-Jar 内嵌全部模块；模块自身的 jar 仍是独立模组。
+- 除 core 外，模块在构建中引入 `project(':runaway_core')`，并在 `neoforge.mods.toml` 中声明 `runaway_core` 为 required；单独安装功能模块时必须同时安装 core。
+- 功能模块不得 import 其他功能模块的实现类。需要的跨模块数据通过 `RunawayCoreApi` 暴露的接口获取；接口未注册时返回空并跳过对应功能。
+- core 不依赖任何功能模块。功能模块的可选依赖只声明在运行时判断或通过接口探测，不写进 Java 签名。
+- 所有规则判断和状态修改只发生在服务端主线程。客户端只接收快照、显示界面、提交用户输入。
+
+## 3. core 运行时模型
+
+### 3.1 阶段与时钟
+
+`MatchPhase` 使用以下枚举：
+
+`STANDBY` → `WARMUP` → `RESET` → `DEPLOYMENT_FROZEN` → `RUNNING` → `EVACUATION` → `SETTLED` → `ENDED`
+
+- `warmup` 从待机进入热身；`reset` 清空运行时状态并回到重置阶段；`freeze` 校验配置后进入部署冻结；`start` 从部署冻结进入正式运行并把 `ticks` 设为 0。
+- 只有 `RUNNING`、`EVACUATION` 且未暂停时 `MatchService` 才在 `ServerTickEvent.Post` 中递增 `ticks`。60:00 自动进入 `EVACUATION`，65:00 自动进入 `SETTLED`。
+- 进入 `SETTLED` 时，core 对所有仍未出局的逃走者执行 `markOut(uuid, EVACUATION_FAILED)`；成功撤离者此前已经出局，不会被再次处理。
+- `paused` 是独立布尔值，不改变阶段。暂停期间时钟、任务、冷却、保护窗口、撤离引导都不推进；捕获、任务交互、撤离和 QTE 等规则操作拒绝执行。
+- `captureEnabled` 初始为 false；到配置的默认捕获生效时刻时，若未被裁判台覆盖，则自动置为 true。裁判台提前或延后开关会把 `captureOverridden` 置为 true，后续不再自动切换。
+- 起跑游戏使用独立于比赛时钟的 `remainingTicks` 队列计时，只要求在开赛前阶段使用；暂停时同样冻结。每名挑战者 15 秒超时后由 core 记为 `TIMEOUT`，成功/失败只由裁判台登记，core 不据此修改捕获状态。
+- 所有时间配置从 TOML 的秒值转换为内部 tick（20 tick/秒）。
+
+### 3.2 出局与幂等
+
+core 是“谁仍然在比赛中”的唯一来源。`markOut` 按以下顺序处理：
+
+1. 若玩家已有出局记录，直接返回已有记录，不产生新事件。
+2. 写入 `OutcomeRecord`，包含玩家、原因、比赛 tick、来源操作者和事件 ID。
+3. 在服务端主线程发布 `PlayerOutEvent`。
+
+`OutReason` 与处理方：
+
+| 原因 | 触发方 | 积分处理 | 猎人捕获数 |
+| --- | --- | --- | --- |
+| `CAPTURED` | hunter 模块的有效捕获 | 立即折算为当前总分的 10% | 由 hunter 模块增加 |
+| `EVACUATED` | items 模块的撤离引导完成 | +20，停止后续存活计分 | 不增加 |
+| `DISQUALIFIED` | referee 命令 | 个人分置 0 | 不增加，且不计最佳猎人 |
+| `EVACUATION_FAILED` | core 在 65:00 生成 | 立即折算为当前总分的 10% | 不增加 |
+| `UNORGANIZED_CAPTURE` | referee 登记的未组队定位抓捕 | 立即折算为当前总分的 10% | 不增加 |
+
+判罚 DQ 与出局是两个状态：已经出局的玩家被追加 DQ 时只更新 roster 的 `disqualified` 标记，`markOut` 仍保持原出局记录。所有派发事件都要检查当前阶段、暂停状态和模块是否注册，不能反向修改已经写入的出局记录。
+
+### 3.3 公共 API 与事件
+
+`RunawayCoreApi` 只提供静态入口，不保存跨服务器单例：
+
+```java
+public final class RunawayCoreApi {
+	public static MatchApi match() {
+		// 返回当前服务端的 MatchApi
+	}
+
+	public static <T> Optional<T> service(Class<T> type) {
+		// 查询当前服务端已注册的可选模块接口
+	}
+
+	public static <T> void registerService(Class<T> type, T service) {
+		// 服务端启动时注册，服务端停止时清理
+	}
+}
+```
+
+公共接口与关键方法：
+
+- `MatchApi`：`phase()`、`ticks()`、`isPaused()`、`isCaptureEnabled()`、`isAcceptingGameplay()`、`outcome(UUID)`、`markOut(...)`、`startChallenge(...)`。
+- `RosterApi`：`find(UUID)`、`bySchool(String)`、`setHunterCaptureEnabled(...)`、`revealMole(UUID)`、`disqualify(...)`。
+- `HunterApi`：`tryCapture(...)`、`stats(UUID)`、`bestHunters()`。
+- `TaskApi`：`definitions()`、`runtime(TaskRef)`、`registerTeam(...)`、`accuse(...)`、`clearAlarm(...)`、`claimFirework(...)`。
+- `ScoreApi`：`account(UUID)`、`personalRanking()`、`penalize(...)`、`correct(...)`、`verifyLedger()`。
+- `IsolationApi`：`isIsolated(UUID)`、`reapply(ServerPlayer)`。
+- `RecoveryApi`：P1 恢复接口，`protectionTicksRemaining(UUID)`、`isProtected(UUID)`。
+
+事件通过 `NeoForge.EVENT_BUS` 在服务端主线程同步发布，事件类定义在 core 的 `api.event` 包中：
+
+- `MatchPhaseChangedEvent`
+- `PlayerOutEvent`
+- `TaskStateChangedEvent`
+- `ScoreChangedEvent`
+- `HunterStatsChangedEvent`
+- `RosterChangedEvent`
+
+任务事件不发给积分模块，积分模块也不订阅 `TaskStateChangedEvent`；猎人统计事件不进入个人积分。
+
+## 4. 模块设计
+
+### 4.1 roster
+
+- `RosterSavedData` 保存当前名单和运行期修改，key 为 `runaway_roster:roster`。
+- 初始名单由 `runaway_roster-server.toml` 的 `players` 加载；服务器重启且已处于比赛状态时优先使用 SavedData，不重新用 TOML 覆盖运行期修改。
+- `mole` 和 `whistleBlocked` 都在 roster 中；`revealMole` 清除内鬼标签并禁止后续密告登记。
+- `hunterCaptureEnabled` 的 `true`/`false` 是猎人权限的唯一判定字段。飞行猎人不另设状态；`false` 同时代表不可捕获猎人和飞行猎人。
+- DQ 只修改 roster 标记；活动玩家的隔离由 core 的出局记录和 referee 命令共同触发。
+- `RosterApi` 的实现不 import 任何兄弟模块类。
+
+### 4.2 hunter
+
+监听 `AttackEntityEvent`（服务端），在主手为空时调用 `HunterApi.tryCapture`。
+
+捕获校验顺序：
+
+1. 当前不在暂停状态，阶段是 `RUNNING` 或 `EVACUATION`。
+2. `captureEnabled=true`。
+3. 攻击者是 roster 中的 `HUNTER`，且 `hunterCaptureEnabled=true`。
+4. 目标在 roster 中是 `ESCAPEE`，且 core 中没有出局记录。
+5. 本次挥击未被消费。以“攻击者 + 当前服务端 tick”作为一次挥击的键，只允许一个主目标。
+6. 攻击者的 `cooldownUntilTick` 不大于当前 `MatchApi.ticks()`。
+7. 调用 `MatchApi.markOut(target, CAPTURED, attacker)` 成功。
+
+只有第 7 步成功后才增加有效捕获数并把冷却设置为 `currentTicks + 160`（8 秒）；无效命中不写冷却、不增加捕获数。冷却使用比赛 tick，因此暂停时自动冻结。冷却和捕获数存入 `runaway_hunter:hunter`。最佳猎人查询时用 roster 过滤 `role=HUNTER`、`hunterCaptureEnabled=true`、`disqualified=false`，再按捕获数排序。
+
+### 4.3 terminal
+
+- `TaskDefinitionReloadListener` 继承 `SimpleJsonResourceReloadListener<TaskDefinition>`，通过 `AddServerReloadListenersEvent` 注册；加载 `data/<namespace>/runaway_task/*.json`。
+- 所有任务定义按 `publish_at` 排序。文件路径决定任务 ID，不在 JSON 内重复保存 ID。
+- 任务发布时递增该任务的 `generation`，之后发给物品/实体的 `TaskRef` 绑定 `(taskId, generation)`；旧代次一律视为无效。
+- `DEPLOYMENT_FROZEN` 时复制当前任务定义为冻结映射；比赛进行中收到数据包重载请求时忽略任务定义变化并记录 INFO。
+- 任务状态变化只产生 `TaskStateChangedEvent` 和任务日志，不调用 `ScoreApi`。`failure_actions` 只能是 `MARK_FAILED`、`CLEAR_TASK_ITEMS`、`REMOVE_TASK_ENTITIES`，枚举中没有积分动作。
+- 任务 1：保存队伍登记记录（成员、任务、代次、操作者、tick）；`retire_non_capturing_hunters_on_stop` 为 true 时在停止阶段清理任务物品并记录不可捕获猎人退场日志，不修改出局状态。未组队定位抓捕由 referee 调用 core 的 `UNORGANIZED_CAPTURE`。
+- 任务 2：到期时遍历当前在线、活跃的逃走者背包，以配置的红包物品 ID 和当前 `TaskRef` 判断是否持有红包；缺失者置为警报状态。警报只支持配置时刻或裁判台解除命令，每次状态变化发事件并写 INFO。
+- 任务 3：发起者必须是当前活跃且未出局的逃走者；已出局者不能发起指认。每名逃走者每个任务世代只能指认一次；目标可以是全部逃走者（含已出局）；正确时调用 `RosterApi.revealMole(target)` 并广播结果，错误不惩罚。
+- 任务 4：不创建或转换飞行猎人状态。烟花箱放置按任务配置的点位和数量推进 `TaskRuntime`，达到目标即标记任务完成；目标类型固定按非捕获猎人处理。
+- P0 只实现 4 种任务类型；旧私人委托不实现，遇到未知 `type` 的 JSON 时跳过并 INFO 记录。
+
+### 4.4 items
+
+**任务物品**
+
+- `BoundTaskItem` 是受保护任务物品的基类，子类区分组队道具、黑色旗帜、红包。物品携带 core 定义的 `TaskItemData(TaskRef, kind, teamId)` 数据组件。
+- 跨模块共享的 TaskRef 和任务物品数据组件由 core 注册，terminal 和 items 通过 core 的类型读取，不互相 import 对方实现。
+- 右键/拾取/使用前先比较 TaskRef 与当前任务世代；旧代次物品保持不可用，必要时由清理动作移除。
+- 丢弃、放入容器、交易、合成、复制路径由物品方法和 `PlayerDropItemEvent`、`ItemEntityPickupEvent`、`PlayerContainerEvent`、`PlayerInteractEvent` 等事件共同拦截。任务物品默认不可消耗、不可交换、不可存箱，除非任务配置明确允许。
+- 任务 1 发布时为名单中的不可捕获猎人发放组队物品，`black_flag_hunters` 指定的人改发黑色旗帜。有效逃走者在猎人面前持续配置的 1 秒后获得一份绑定当前 TaskRef 的道具。
+- 红包由 NPC 交互发放；只发给当前活跃逃走者且同一任务世代不重复持有。任务 2 只读取是否持有红包，不消耗红包。
+- 被捕获或出局时，items 清理该玩家当前任务世代的组队道具并写日志；不产生额外掉落复制。
+
+**方块与实体**
+
+- `FireworkBoxBlock`/`FireworkBoxBlockEntity` 用于烟花箱；放置时校验任务点位和目标数量，推进任务计数。
+- `AccusationDeviceBlock` 接收玩家右键，服务端返回一次性可点击的目标玩家列表；玩家提交后调用 `TaskApi.accuse`，不实现独立客户端 GUI。
+- `EvacuationBeaconBlock` 使用 TOML 中的信标点位；撤离服务只在 `EVACUATION` 阶段累计连续停留 tick。
+- `NpcEntity` 继承 `PathfinderMob`，无攻击目标和攻击行为；用于红包任务发放与任务媒介。实体生成时根据任务 JSON 点位创建，并绑定 TaskRef。
+- 任务生成的方块和实体在 `runaway_items:task_world` 中登记；服务器重启或区块重新加载时按记录恢复，已过旧代次的对象不再参与任务交互。
+
+**撤离引导**
+
+- 仅当阶段为 `EVACUATION`、玩家活跃且未出局时累计。玩家需在任一支援信标 3 格内连续停留 5 秒；离开范围、被捕获、掉线或到 65:00 会清空/结束引导。
+- 累计到 5 秒后调用 `MatchApi.markOut(player, EVACUATED)`；core 的出局记录保证每人只能成功一次。撤离过程仍可被捕获，不提供免捕。
+
+### 4.5 score
+
+- `ScoreLedger` 只保存追加式 `ScoreEntry`；不覆盖原始分录。每条分录有唯一 `dedupeKey`，重复提交返回原结果。
+- 积分操作枚举为 `ADD`、`CAPTURE_SETTLE`、`ZERO_DQ`：
+  - 存活分每 120 个有效比赛 tick 对仍活跃的逃走者追加 `ADD +1`，最多 30 分，且只在主赛 60 分钟内产生。
+  - 成功撤离在 `PlayerOutEvent(EVACUATED)` 中追加 `ADD +20`。
+  - 捕获、65:00 撤离失败、未组队定位抓捕在出局事件中追加 `CAPTURE_SETTLE`，按当前总分计算 `floor(total × 10%)`。
+  - 个人 DQ 追加 `ZERO_DQ`；判罚扣分和裁判更正分别追加 `ADD -5` 或 `ADD <delta>`。
+- 内存中的 `ScoreAccount` 实时更新；`verifyLedger` 从原始 `ScoreEntry` 重新计算个人总分、存活分和撤离分并与实时缓存比较，结果写入 INFO 日志并返回给裁判台命令。
+- 个人榜按总分降序，同分按未被捕获、有效存活秒数、判罚次数升序比较；仍相同则并列。有效存活秒数来自 core 出局记录的比赛 tick。
+- DQ 标记来自 roster；被 DQ 者不参与最佳逃跑者。学校 DQ 对全校成员的 roster 标记逐一设置，并对每个成员追加 `ZERO_DQ`，已出局者同样归零。最佳猎人榜完全由 hunter 模块提供，不读取或写入本模块账本。
+
+### 4.6 isolation
+
+- 监听 `PlayerOutEvent` 和玩家登录事件：对 core 中已有出局记录的玩家重新应用隔离。
+- 服务端把玩家设为旁观模式，传送到 TOML 配置的隔离观赛点，并在每个服务端 tick 锁定位置；重连后仍执行同样逻辑。
+- 服务端拦截隔离玩家的方块/实体交互、攻击、丢弃、拾取、容器打开和旁观传送；任务、计分等业务 API 再根据 core 出局记录拒绝操作。
+- 客户端显示隔离遮罩并隐藏玩家列表、F3 坐标和旁观者菜单；所需 Mixin 见第 9 节。
+- `RESET` 或回到 `STANDBY`/`WARMUP` 时恢复在线玩家的生存模式和正常界面，清除旧隔离状态。
+
+### 4.7 referee
+
+- 所有管理命令注册在 `/runaway` 下，权限等级读取 `runaway_referee-server.toml`。命令只调用 core 或通过 `RunawayCoreApi.service` 获取的接口。
+- 高风险命令先创建 `PendingAction(token, operator, action, expiresAtTick)` 并返回确认提示；`/runaway confirm <token>` 在超时前执行原动作，`/runaway cancel <token>` 取消。待确认动作不写 SavedData。
+- 至少把 `reset`、`freeze`、`start`、`pause`/`resume`、捕获生效开关、猎人权限开关、个人/学校 DQ、判罚、追加更正、申诉结论列为高风险操作。
+- 命令组包括：生命周期、捕获生效、起跑游戏、名单/猎人权限、任务与登记（组队、未组队抓捕、密告、警报解除）、判罚、追加更正、申诉、核验与日志导出。
+- 申诉由队长在配置窗口提交一次，记录争议对象、条款、时间、原因；裁判长登记结论。超时提交返回拒绝并记录 INFO。
+- `export`、`verify` 等命令只向服务器 INFO 日志输出结构化摘要，不生成证据包文件或签字页文件。
+
+### 4.8 P1/P2 模块
+
+- **HUD（P1）**：服务端构建只读快照（阶段、个人分、任务状态、冷却、撤离进度、隔离状态、分榜），通过 `CustomPacketPayload` + `StreamCodec` 同步；客户端用 `GuiLayer` 注册层、`TerminalScreen extends Screen` 展示终端。不把其他玩家坐标、存活名单或管理员数据发给客户端。
+- **Recovery（P1）**：`RecoverySavedData` 保存每个玩家的保护次数和剩余保护窗口；首次掉线且未进入 60:00—65:00 时，只有未用尽的玩家获得一次总时长保护。保护只影响捕获判定，不暂停时钟、不顺延 65:00。重连不重放已成功的出局/计分事件，已有 SavedData 的角色、位置、冷却、任务代次和猎人权限直接恢复。
+- **QTE（P1）**：默认关闭；`QteService` 保存会话 ID、玩家、步骤索引和截止 tick，3 步、每步 1.5 秒；成功才执行任务动作，旧会话 ID 不可重放。旧会话不持久化，重启即失效。
+- **Broadcast（P2）**：只读查询 core、score、hunter 的快照，不写任何业务状态；缺失或异常不影响正赛。
+
+## 5. 数据结构
+
+以下记录使用 JSpecify `@Nullable` 表示可空字段；所有 ID 使用 `net.minecraft.resources.Identifier`。运行时通过不可变快照对外暴露，修改只能走对应服务。
+
+```java
+public record MatchState(
+		MatchPhase phase,
+		long ticks,
+		boolean paused,
+		boolean captureEnabled,
+		boolean captureOverridden,
+		@Nullable String configHash,
+		Map<UUID, OutcomeRecord> outcomes,
+		StartChallengeState startChallenge
+) {
+}
+
+public record OutcomeRecord(
+		UUID playerId,
+		OutReason reason,
+		long ticks,
+		@Nullable UUID actorId,
+		UUID eventId
+) {
+}
+
+public record StartChallengeState(
+		List<UUID> queue,
+		int currentIndex,
+		long remainingTicks,
+		@Nullable ChallengeResult currentResult
+) {
+}
+
+public record RosterEntry(
+		UUID playerId,
+		String displayName,
+		String schoolId,
+		ParticipantRole role,
+		boolean captain,
+		boolean mole,
+		boolean whistleBlocked,
+		boolean hunterCaptureEnabled,
+		boolean disqualified
+) {
+}
+
+public record HunterStats(
+		int validCaptures,
+		long cooldownUntilTick
+) {
+}
+
+public record ScoreEntry(
+		long seq,
+		String dedupeKey,
+		long ticks,
+		UUID playerId,
+		ScoreOperation operation,
+		int value,
+		String reason,
+		@Nullable UUID operatorId
+) {
+}
+
+public enum ScoreOperation {
+	ADD,
+	CAPTURE_SETTLE,
+	ZERO_DQ
+}
+
+public record TaskRef(
+		Identifier taskId,
+		int generation
+) {
+}
+
+public record TaskRuntime(
+		TaskRef ref,
+		TaskStatus status,
+		long startedTicks,
+		long expireTicks,
+		List<PlayerTaskState> players,
+		List<TeamRecord> teams,
+		boolean alarmActive,
+		int fireworkCount
+) {
+}
+
+public record PlayerTaskState(
+		UUID playerId,
+		boolean completed,
+		boolean failed,
+		boolean accused,
+		boolean hasEnvelope
+) {
+}
+
+public record TeamRecord(
+		UUID leaderId,
+		List<UUID> memberIds,
+		@Nullable UUID operatorId,
+		long ticks
+) {
+}
+
+public record TaskItemData(
+		TaskRef ref,
+		TaskItemKind kind,
+		@Nullable UUID teamId
+) {
+}
+```
+
+`MatchSavedData`、`RosterSavedData` 等只保存本模块状态；UI 使用的 DTO 不直接作为持久化格式，必要时在模块内转换为 `Codec` 记录。
+
+## 6. 持久化
+
+所有持久化使用 26.3 的 `SavedData` + `SavedDataType<T>` + `Codec<T>`，保存在 overworld 的 `ServerLevel#getDataStorage()`；工作目录由原版世界保存机制管理。
+
+| SavedData ID | 所属模块 | 保存内容 |
+| --- | --- | --- |
+| `runaway_core:match` | core | 阶段、比赛 tick、暂停、捕获生效状态及覆盖标记、配置指纹、出局记录、起跑游戏队列与倒计时 |
+| `runaway_roster:roster` | roster | 当前 `RosterEntry` 快照，包括运行期修改的 `mole`、`whistleBlocked`、`hunterCaptureEnabled`、`disqualified` |
+| `runaway_hunter:hunter` | hunter | 每个猎人的有效捕获数、冷却截止 tick |
+| `runaway_terminal:task` | terminal | 任务运行时状态、代次、队伍登记、指认标记、警报、烟花箱进度 |
+| `runaway_score:score` | score | 追加式积分分录和实时账户缓存；重载时可从分录重建 |
+| `runaway_referee:referee` | referee | 申诉记录及结论；待确认动作不持久化 |
+| `runaway_items:task_world` | items | 任务生成的方块位置、实体 UUID、TaskRef，用于重载/重启后的恢复和旧代次清理 |
+| `runaway_recovery:recovery` | recovery（P1） | 保护次数、保护窗口剩余量和恢复协调信息 |
+
+- `PendingAction` 只存在内存；服务器重启后确认令牌失效。
+- 物品的任务绑定在 ItemStack 数据组件中，随玩家背包持久化；方块/实体同时保存 TaskRef。
+- 撤离引导中间进度不写入 SavedData；掉线或离开范围即清空，已完成撤离由 core 出局记录持久化。
+- QTE 会话只在内存；重启后旧会话不可重放。
+- 代码读取到无法解析的 SavedData 时记录 WARN 并使用空状态启动，不允许崩溃；数据格式增加字段时使用 Codec 默认值或版本字段兼容。
+
+## 7. 配置
+
+### 7.1 TOML 配置
+
+TOML 使用 NeoForge server config，每个模块一份 `<modid>-server.toml`。时间值单位为秒，服务内部转换为 tick。
+
+| 配置文件 | 键 | 默认值/说明 |
+| --- | --- | --- |
+| `runaway_core-server.toml` | `main_duration_seconds` | 3600 |
+|  | `evacuation_duration_seconds` | 300 |
+|  | `capture_enabled_default_seconds` | 60 |
+|  | `start_challenge_count` | 3 |
+|  | `start_challenge_timeout_seconds` | 15 |
+| `runaway_roster-server.toml` | `players` | 字符串列表，每项格式为 `uuid\|name\|school\|role\|captain\|mole\|capture_enabled`；`role` 为 `ESCAPEE` 或 `HUNTER` |
+| `runaway_hunter-server.toml` | `capture_cooldown_seconds` | 8 |
+| `runaway_score-server.toml` | `survival_interval_seconds` | 120 |
+|  | `survival_max_points` | 30 |
+|  | `evacuation_bonus` | 20 |
+|  | `capture_retention_percent` | 10 |
+|  | `personal_penalty_points` | 5 |
+| `runaway_items-server.toml` | `evacuation_beacons` | 形如 `minecraft:overworld,x,y,z` 的字符串列表，默认 2 个点位 |
+|  | `evacuation_radius_blocks` | 3.0 |
+|  | `evacuation_hold_seconds` | 5.0 |
+| `runaway_isolation-server.toml` | `spectator_point` | 隔离观赛点，格式 `minecraft:overworld,x,y,z` |
+| `runaway_referee-server.toml` | `permission_level` | 2；命令最低权限等级 |
+|  | `confirmation_timeout_seconds` | 30 |
+|  | `appeal_window_start_seconds` | 申诉窗口开始时间（相对开赛）；默认关闭 |
+|  | `appeal_window_end_seconds` | 申诉窗口结束时间（相对开赛）；默认关闭 |
+| `runaway_recovery-server.toml` | `enabled` | false（P1） |
+|  | `protection_seconds` | 20（P1） |
+|  | `max_protections` | 1（P1） |
+| `runaway_qte-server.toml` | `enabled` | false（P1） |
+|  | `steps` | 3；P1 |
+|  | `step_seconds` | 1.5；P1 |
+
+`runaway-terminal` 的任务相关业务参数全部来自任务 JSON；不额外增加同名 TOML 配置。HUD 与 Broadcast 没有需要冻结的业务配置。
+
+配置冻结时，各模块监听 `MatchPhaseChangedEvent` 进入 `DEPLOYMENT_FROZEN`，把各自 TOML 或任务 JSON 的 SHA-256 指纹以 INFO 日志打印；配置未冻结时不能从 `RESET` 进入 `DEPLOYMENT_FROZEN`，也不能开始比赛。不生成证据文件或额外报告。
+
+### 7.2 任务 JSON
+
+任务定义路径：`data/<namespace>/runaway_task/<path>.json`。例如 `data/runaway_terminal/runaway_task/team_formation.json` 对应 `runaway_terminal:team_formation`。所有数据包中的定义合并加载，按 `publish_at` 排序后构成冻结任务序列。
+
+公共字段：
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `type` | string | `team_formation`、`red_envelope_alert`、`accusation_device`、`firework_box_target` 之一 |
+| `publish_at` | number | 发布时刻，相对开赛秒数 |
+| `stop_at` | number | 停止发放/停止接受交互时刻 |
+| `expire_at` | number | 到期扫描时刻 |
+| `clear_at` | number | 清理实体、任务物品和旧代次的时刻 |
+| `resume_on_reconnect` | boolean | 掉线重连后保留当前任务与剩余时间，默认 true |
+| `failure_actions` | string[] | `MARK_FAILED`、`CLEAR_TASK_ITEMS`、`REMOVE_TASK_ENTITIES` 的组合；不能包含积分动作 |
+| `params` | object | 按 `type` 区分的参数 |
+
+任务 1 示例：
+
+```json
+{
+  "type": "team_formation",
+  "publish_at": 0,
+  "stop_at": 300,
+  "expire_at": 600,
+  "clear_at": 900,
+  "resume_on_reconnect": true,
+  "failure_actions": ["MARK_FAILED", "CLEAR_TASK_ITEMS"],
+  "params": {
+    "team_size": 2,
+    "item_count": 2,
+    "acquire_hold_seconds": 1.0,
+    "black_flag_hunters": ["00000000-0000-0000-0000-000000000000"],
+    "retire_non_capturing_hunters_on_stop": true
+  }
+}
+```
+
+各类 `params`：
+
+| 类型 | 字段 |
+| --- | --- |
+| `team_formation` | `team_size`、`item_count`、`acquire_hold_seconds`、`black_flag_hunters`、`retire_non_capturing_hunters_on_stop` |
+| `red_envelope_alert` | `npcs`（点位和发放数量）、`release_at`（可选，警报配置解除时刻）、`envelope_item`（默认 `runaway_items:red_envelope`） |
+| `accusation_device` | `devices`（设备点位列表）；目标范围固定为全部逃走者，含已出局者 |
+| `firework_box_target` | `boxes`（烟花箱点位列表）、`required_count`（默认 4）；目标类型按不可捕获猎人处理 |
+
+点位统一用 `{ "dimension": "minecraft:overworld", "pos": [x, y, z] }` 表示。任务 1 的不可捕获猎人退场只清理绑定任务物品并记录退场日志，不将不可捕获猎人记为出局，也不创建飞行状态。
+
+## 8. 必要的类继承链
+
+```text
+RunawayCore / RunawayRoster / ... / RunawayBroadcast
+└─ @Mod 入口类（无公共基类）
+
+SavedData
+├─ MatchSavedData
+├─ RosterSavedData
+├─ HunterSavedData
+├─ TaskSavedData
+├─ ScoreSavedData
+├─ RefereeSavedData
+├─ TaskWorldSavedData
+└─ RecoverySavedData（P1）
+
+SimpleJsonResourceReloadListener<TaskDefinition>
+└─ TaskDefinitionReloadListener
+
+Item
+└─ BoundTaskItem
+   ├─ TeamItem
+   ├─ BlackFlagItem
+   └─ RedEnvelopeItem
+
+Block
+├─ AccusationDeviceBlock
+├─ EvacuationBeaconBlock
+└─ BaseEntityBlock
+   └─ FireworkBoxBlock
+
+BlockEntity
+└─ FireworkBoxBlockEntity
+
+PathfinderMob（→ Mob → LivingEntity → Entity）
+└─ NpcEntity
+
+Screen
+└─ TerminalScreen（P1）
+```
+
+- HUD 层实现 `GuiLayer`，在 `RegisterGuiLayersEvent` 中注册；不是实体或方块。
+- 不创建 `FlyingHunterEntity`、`FlyingHunterState` 或对应的飞行能力代码。
+- `CustomPacketPayload` 的请求/快照使用 record 实现，并配套 `StreamCodec`；P0 只有隔离和必要的 HUD 同步使用网络包，裁判台不新增客户端包。
+
+## 9. Mixin
+
+只把 Mixin 用于隔离观赛必须拦截的原版行为，其余功能全部使用 NeoForge 事件和 API。
+
+| Mixin 类 | 侧 | 目标 | 用途 |
+| --- | --- | --- | --- |
+| `ServerGamePacketListenerImplMixin` | 服务端 | `ServerGamePacketListenerImpl` 的旁观/传送到实体包处理 | 拒绝隔离玩家的旁观切换和传送到实体请求 |
+| `PlayerTabOverlayMixin` | 客户端 | `PlayerTabOverlay` | 隔离时隐藏玩家列表 |
+| `DebugScreenOverlayMixin` | 客户端 | `DebugScreenOverlay` | 隔离时隐藏 F3 坐标和调试信息 |
+| `SpectatorMenuMixin` | 客户端 | `SpectatorMenu` | 隔离时禁用旁观者菜单，避免通过菜单查看玩家 |
+
+Mixin 文件放在 `runaway-isolation` 的 `mixin` 包，服务端/客户端配置分别放入模块的 Mixin JSON，并在 `neoforge.mods.toml` 中登记；新增方法或字段统一使用 `runaway_isolation$` 前缀。捕获、计分、任务、撤离和物品保护不写 Mixin。
+
+## 10. 关键交互时序
+
+### 10.1 开赛与时间节点
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Admin as 裁判台命令
+    participant Ref as RefereeService
+    participant Core as MatchService
+    participant Bus as NeoForge.EVENT_BUS
+    participant Term as TaskService
+
+    Admin->>Ref: freeze（二次确认）
+    Ref->>Core: freeze()
+    Core->>Core: RESET → DEPLOYMENT_FROZEN
+    Core->>Bus: MatchPhaseChangedEvent
+    Bus-->>Term: 冻结任务定义并打 INFO 配置指纹
+    Admin->>Ref: start（二次确认）
+    Ref->>Core: start()
+    Core->>Core: DEPLOYMENT_FROZEN → RUNNING，ticks=0
+    Core->>Bus: MatchPhaseChangedEvent
+    Bus-->>Term: 发布 publish_at=0 的任务
+
+    loop 每个服务端 tick
+        Core->>Core: RUNNING/EVACUATION 且未暂停时 ticks++
+        alt ticks 到达默认捕获生效时刻且未覆盖
+            Core->>Core: captureEnabled=true
+            Core->>Bus: MatchPhaseChangedEvent
+        else ticks=3600 秒
+            Core->>Core: RUNNING → EVACUATION
+            Core->>Bus: MatchPhaseChangedEvent
+        else ticks=3900 秒
+            Core->>Core: EVACUATION → SETTLED
+            Core->>Core: markOut(所有未出局逃走者, EVACUATION_FAILED)
+            Core->>Bus: PlayerOutEvent
+        end
+    end
+```
+
+### 10.2 有效捕获、无效命中和出局派发
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Hunter as 猎人玩家（客户端输入）
+    participant Event as AttackEntityEvent（服务端）
+    participant HS as HunterService
+    participant Roster as RosterApi
+    participant Core as MatchService
+    participant Bus as NeoForge.EVENT_BUS
+    participant Score as ScoreService
+    participant Iso as IsolationService
+
+    Hunter->>Event: 空手左键目标
+    Event->>HS: tryCapture(hunter, target)
+    HS->>Core: isAcceptingGameplay / isCaptureEnabled
+    alt 条件不满足、冷却中或本次挥击已消费
+        HS->>HS: 记录无效命中；不冷却、不计捕获
+    else 通过权限、目标与挥击校验
+        HS->>Roster: 校验猎人权限与逃走者角色
+        HS->>Core: markOut(target, CAPTURED, hunter)
+        alt 目标已出局或状态拒绝
+            HS->>HS: 无效命中
+        else 首次出局
+            Core->>Core: 保存 OutcomeRecord
+            Core-->>Score: PlayerOutEvent
+            Score->>Score: 追加 CAPTURE_SETTLE，floor(total×10%)
+            Core-->>Iso: PlayerOutEvent
+            Iso->>Iso: 旁观模式、传送并锁定隔离点
+            Core-->>HS: 成功
+            HS->>HS: 捕获数++；cooldownUntil=ticks+160
+        end
+    end
+```
+
+### 10.3 任务到期、红包警报与解除
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Tick as ServerTickEvent
+    participant Task as TaskService
+    participant Inv as 玩家背包/任务物品
+    participant Bus as NeoForge.EVENT_BUS
+    participant Optional as HUD/播报（可选）
+    participant Ref as RefereeService
+
+    Tick->>Task: tickTasks()
+    alt 到达发布、停止、到期或清理时刻
+        Task->>Task: 更新任务状态与 TaskRef；不写积分
+        Task->>Bus: TaskStateChangedEvent
+    end
+    alt 任务 2 到期
+        Task->>Inv: 扫描在线活跃逃走者是否持有当前红包
+        Task->>Task: 对缺失者置 alarmActive=true
+        Task->>Bus: TaskStateChangedEvent
+        Bus-->>Optional: 显示警报状态
+    end
+    Ref->>Task: 解除警报（经确认）
+    Task->>Task: alarmActive=false；记录 tick、操作者、原因
+    Task->>Bus: TaskStateChangedEvent
+```
+
+### 10.4 撤离、终场和账本核验
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Player as 逃走者
+    participant Items as EvacuationService
+    participant Core as MatchService
+    participant Bus as NeoForge.EVENT_BUS
+    participant Score as ScoreService
+    participant Ref as RefereeService
+
+    loop EVACUATION 阶段每个服务端 tick
+        Items->>Items: 信标3格内连续停留5秒且未出局
+        Items->>Core: markOut(player, EVACUATED)
+        Core-->>Score: PlayerOutEvent(EVACUATED)
+        Score->>Score: 追加 ADD +20，锁定得分
+    end
+    Core->>Core: 65:00 对未出局逃走者 markOut(EVACUATION_FAILED)
+    Core-->>Score: PlayerOutEvent(EVACUATION_FAILED)
+    Score->>Score: 追加 CAPTURE_SETTLE，立即折算10%
+    Ref->>Score: verifyLedger()
+    Score->>Score: 实时 ScoreAccount 对比原始 ScoreEntry 重放
+    Score-->>Ref: 返回差异；结果写 INFO 日志
+```
+
+高风险命令的确认流程统一为：`RefereeCommand` 解析参数后不直接执行，先调用 `RefereeService.prepare` 保存待确认动作并返回令牌；`/runaway confirm <token>` 再执行并写 INFO 日志。确认令牌过期、操作者不符或阶段变化后执行失败，不产生任何业务副作用。
+
+## 11. 实现检查清单
+
+- 每个功能模块的 `neoforge.mods.toml` 声明 `runaway_core` required，并只依赖 core 的公共类型。
+- 所有出局只能经过 `MatchApi.markOut`；所有计分只能经过 `ScoreApi`；所有任务事件不得调用积分接口。
+- 捕获无效路径不写冷却，挥击键覆盖多人同时命中的首个目标。
+- 暂停和 65:00 后，任务、捕获、撤离、QTE 和计分入口统一失败。
+- 物品带有 TaskRef；旧代次和已出局玩家的任务物品失效；丢弃、存箱、交易、合成路径被拦截。
+- core、roster、score、terminal、hunter 的 SavedData 能在服务端重启后恢复；派发事件不会重复写分录。
+- 隔离玩家在服务端被锁定，客户端看不到玩家列表、坐标和旁观者菜单。
+- 证据、哈希、配置指纹、导出内容通过 INFO 日志输出，不新增独立证据包文件。

@@ -8,3 +8,27 @@ pluginManagement {
 plugins {
     id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
 }
+
+rootProject.name = 'Runaway-Suite'
+
+// 模块目录使用横杠命名，Gradle 工程名、mod id 与归档名使用下划线命名。
+def runawayModuleDirs = [
+        'runaway-core',
+        'runaway-roster',
+        'runaway-hunter',
+        'runaway-terminal',
+        'runaway-items',
+        'runaway-score',
+        'runaway-isolation',
+        'runaway-referee',
+        'runaway-hud',
+        'runaway-recovery',
+        'runaway-qte',
+        'runaway-broadcast'
+]
+
+runawayModuleDirs.each { moduleDir ->
+    def moduleName = moduleDir.replace('-', '_')
+    include ":$moduleName"
+    project(":$moduleName").projectDir = file("modules/$moduleDir")
+}
