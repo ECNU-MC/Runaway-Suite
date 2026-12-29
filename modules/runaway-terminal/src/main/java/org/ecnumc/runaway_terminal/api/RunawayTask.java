@@ -1,7 +1,7 @@
 package org.ecnumc.runaway_terminal.api;
 
-import org.ecnumc.runaway_core.api.model.TaskConfig;
-import org.ecnumc.runaway_core.api.model.TaskRef;
+import org.ecnumc.runaway_terminal.api.model.TaskConfig;
+import org.ecnumc.runaway_terminal.api.model.TaskRef;
 import org.jspecify.annotations.Nullable;
 
 /**

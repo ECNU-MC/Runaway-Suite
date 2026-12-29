@@ -1,4 +1,4 @@
-package org.ecnumc.runaway_core.api.model;
+package org.ecnumc.runaway_score.api.model;
 
 import java.util.UUID;
 

@@ -1,4 +1,4 @@
-package org.ecnumc.runaway_core.api;
+package org.ecnumc.runaway_qte.api;
 
 import net.minecraft.resources.Identifier;
 

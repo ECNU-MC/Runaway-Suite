@@ -1,7 +1,7 @@
-package org.ecnumc.runaway_core.api;
+package org.ecnumc.runaway_hunter.api;
 
-import org.ecnumc.runaway_core.api.model.HunterRankEntry;
-import org.ecnumc.runaway_core.api.model.HunterStats;
+import org.ecnumc.runaway_hunter.api.model.HunterRankEntry;
+import org.ecnumc.runaway_hunter.api.model.HunterStats;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;

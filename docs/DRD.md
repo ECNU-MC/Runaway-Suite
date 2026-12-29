@@ -8,7 +8,7 @@
 
 | 编号 | 决策 | 设计影响 |
 | --- | --- | --- |
-| D1 | `runaway-core` 作为共享内核 | 其他模块依赖 core；功能模块之间不直接依赖，只通过 core 的服务接口和事件协作；缺失可选模块时降级。 |
+| D1 | `runaway-core` 作为共享内核 | 其他模块依赖 core；core 提供服务注册表和公共事件，各功能模块的公共 API 留在自己的 `api` 包中；模块间按接口类型从服务注册表查询，缺少可选模块时降级。 |
 | D2 | P0 裁判台只做命令，高风险操作二次确认 | `runaway-referee` 不实现裁判客户端 GUI；命令先返回确认令牌，确认后执行；待确认动作只保存在内存。 |
 | D3 | 除任务外使用 TOML，任务使用数据包 JSON | 人数、名单、点位、冷却、分值等放 NeoForge server TOML；任务 JSON 只保留 `type`、`start_at`、`end_at` 和该任务自己的超参数。`type` 是 `Identifier`（如 `runaway:team_formation`），由 `Codec` 的类型分发和任务类型注册表反序列化。任务判定逻辑全部写在继承 `RunawayTask` 的具体任务类中。证据包、导出、留痕、配置哈希只输出 INFO 日志，不实现独立证据文件或强一致审计系统。 |
 | D4 | 飞行猎人复用不可捕获猎人 | 不建立 `FlyingHunter` 状态、实体或独立命令；`hunterCaptureEnabled=false` 的猎人同时覆盖不可捕获猎人和飞行猎人。飞行器由 Immersive Aircraft 和工作人员处理，模组不接入该模组，也不实现飞行能力。任务 4 以配置的非捕获猎人目标/烟花箱计数判定，不区分飞行与非飞行。任务 1 结束时假猎人退场由工作人员执行，模组在任务清理阶段清理其绑定任务物品并记录日志。 |
@@ -37,7 +37,8 @@
 
 - 根工程继续只做聚合，通过 Jar-in-Jar 内嵌全部模块；模块自身的 jar 仍是独立模组。
 - 除 core 外，模块在构建中引入 `project(':runaway_core')`，并在 `neoforge.mods.toml` 中声明 `runaway_core` 为 required；单独安装功能模块时必须同时安装 core。
-- 功能模块不得 import 其他功能模块的实现类。需要的跨模块数据通过 `RunawayCoreApi` 暴露的接口获取；接口未注册时返回空并跳过对应功能。
+- 每个模块的公共 API 放在该模块的 `org.ecnumc.runaway_<module>.api` 包中，配套数据模型放在 `api.model`；core 只保留 core 自己的 API 和公共服务注册表。
+- 功能模块不得 import 其他功能模块的实现类。消费其他模块 API 的模块在编译期依赖对方的 `api` 包（作为可选接口依赖），运行期通过 `RunawayCoreApi.service` 查询；接口未注册时返回 null 并跳过对应功能。
 - core 不依赖任何功能模块。功能模块的可选依赖只声明在运行时判断或通过接口探测，不写进 Java 签名。
 - 所有规则判断和状态修改只发生在服务端主线程。客户端只接收快照、显示界面、提交用户输入。
 
@@ -99,6 +100,7 @@ public final class RunawayCoreApi {
 
 公共接口与关键方法：
 
+- 各接口位于所属模块的 `api` 包：core 提供 `MatchApi`，roster 提供 `RosterApi`，hunter 提供 `HunterApi`，terminal 提供 `TaskApi`/`TaskTypeRegistry`，score 提供 `ScoreApi`，isolation 提供 `IsolationApi`，recovery 提供 `RecoveryApi`，qte 提供 `QteApi`。
 - `MatchApi`：`phase()`、`ticks()`、`isPaused()`、`isCaptureEnabled()`、`isAcceptingGameplay()`、`outcome(UUID)`、`markOut(...)`、`startChallenge(...)`。
 - `RosterApi`：`find(UUID)`、`bySchool(String)`、`setHunterCaptureEnabled(...)`、`revealMole(UUID)`、`disqualify(...)`。
 - `HunterApi`：`tryCapture(...)`、`stats(UUID)`、`bestHunters()`。
@@ -679,7 +681,7 @@ sequenceDiagram
 
 ## 11. 实现检查清单
 
-- 每个功能模块的 `neoforge.mods.toml` 声明 `runaway_core` required，并只依赖 core 的公共类型。
+- 每个功能模块的 `neoforge.mods.toml` 声明 `runaway_core` required；公共 API 位于所属模块的 `api` 包，跨模块只消费对方 API 接口并通过服务注册表查询，不引用实现类。
 - 所有出局只能经过 `MatchApi.markOut`；所有计分只能经过 `ScoreApi`；所有任务事件不得调用积分接口。
 - 任务 JSON 只包含 `type`、`start_at`、`end_at` 和类型专属超参数；`type` 是带命名空间的 `Identifier`，通过 `Identifier.CODEC.partialDispatch` 和 `TaskTypeRegistry` 还原为可扩展的 `TaskConfig`，判定逻辑不在 JSON 中描述。
 - 内置任务类型使用 `runaway` 命名空间，附属模组注册的任务类型使用自己的 mod id 命名空间；任务类型 ID 不设固定枚举，重复注册被拒绝并记录 WARN。

@@ -1,4 +1,4 @@
-package org.ecnumc.runaway_core.api;
+package org.ecnumc.runaway_recovery.api;
 
 import java.util.UUID;
 

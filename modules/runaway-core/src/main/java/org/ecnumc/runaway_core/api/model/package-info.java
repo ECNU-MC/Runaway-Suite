@@ -1,5 +1,5 @@
 /**
- * 跨模块公共 API 使用的数据模型。
+ * 核心模块公共 API 使用的数据模型。
  */
 @NullMarked
 package org.ecnumc.runaway_core.api.model;

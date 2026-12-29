@@ -1,4 +1,4 @@
-package org.ecnumc.runaway_core.api.model;
+package org.ecnumc.runaway_hunter.api.model;
 
 /**
  * 猎人的捕获统计与冷却。

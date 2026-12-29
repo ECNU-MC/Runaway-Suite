@@ -1,6 +1,6 @@
-package org.ecnumc.runaway_core.api;
+package org.ecnumc.runaway_roster.api;
 
-import org.ecnumc.runaway_core.api.model.RosterEntry;
+import org.ecnumc.runaway_roster.api.model.RosterEntry;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;

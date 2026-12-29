@@ -1,4 +1,4 @@
-package org.ecnumc.runaway_core.api.model;
+package org.ecnumc.runaway_roster.api.model;
 
 /**
  * 玩家在单场比赛中的基础角色。

@@ -1,7 +1,7 @@
-package org.ecnumc.runaway_core.api;
+package org.ecnumc.runaway_score.api;
 
-import org.ecnumc.runaway_core.api.model.RankingEntry;
-import org.ecnumc.runaway_core.api.model.ScoreAccount;
+import org.ecnumc.runaway_score.api.model.RankingEntry;
+import org.ecnumc.runaway_score.api.model.ScoreAccount;
 import org.jspecify.annotations.Nullable;
 
 import java.util.List;

@@ -1,4 +1,4 @@
-package org.ecnumc.runaway_core.api.model;
+package org.ecnumc.runaway_terminal.api.model;
 
 import net.minecraft.resources.Identifier;
 

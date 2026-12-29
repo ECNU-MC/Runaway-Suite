@@ -1,7 +1,7 @@
 /**
- * Runaway Suite 的跨模块公共 API。
+ * Runaway Suite 核心模块的公共 API。
  * <p>
- * 功能模块通过 {@code RunawayCoreApi} 暴露的服务接口协作；接口未注册时调用方应跳过对应功能。
+ * 核心模块提供比赛状态、公共入口和服务注册表；其他功能模块通过 {@code RunawayCoreApi} 查询各自提供的服务接口。
  */
 @NullMarked
 package org.ecnumc.runaway_core.api;

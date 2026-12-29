@@ -1,4 +1,4 @@
-package org.ecnumc.runaway_core.api;
+package org.ecnumc.runaway_isolation.api;
 
 import net.minecraft.server.level.ServerPlayer;
 

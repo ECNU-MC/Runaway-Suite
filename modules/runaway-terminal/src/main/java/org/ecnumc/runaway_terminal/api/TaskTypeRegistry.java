@@ -2,7 +2,7 @@ package org.ecnumc.runaway_terminal.api;
 
 import com.mojang.serialization.MapCodec;
 import net.minecraft.resources.Identifier;
-import org.ecnumc.runaway_core.api.model.TaskConfig;
+import org.ecnumc.runaway_terminal.api.model.TaskConfig;
 import org.jspecify.annotations.Nullable;
 
 /**
