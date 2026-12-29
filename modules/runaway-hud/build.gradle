@@ -4,3 +4,7 @@ plugins {
 }
 
 apply from: rootProject.file('gradle/mod-common.gradle')
+
+dependencies {
+    implementation project(':runaway_core')
+}
