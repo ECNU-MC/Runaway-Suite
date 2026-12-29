@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "runaway_items:block/adboard_huhayou"
+    },
+    "facing=east": {
+      "model": "runaway_items:block/adboard_huhayou",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "runaway_items:block/adboard_huhayou",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "runaway_items:block/adboard_huhayou",
+      "y": 270
+    }
+  }
+}

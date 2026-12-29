@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "runaway_items:flag"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "runaway_items:blocks/flag"
+}

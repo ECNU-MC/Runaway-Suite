@@ -1,0 +1,14 @@
+{
+  "replace": false,
+  "values": [
+    "runaway_items:flag",
+    "runaway_items:pickup_locker",
+    "runaway_items:delivery_locker",
+    "runaway_items:package",
+    "runaway_items:roadblock",
+    "runaway_items:chunlian",
+    "runaway_items:giveupdesk",
+    "runaway_items:adboard_huhayou",
+    "runaway_items:adboard_amethyst"
+  ]
+}

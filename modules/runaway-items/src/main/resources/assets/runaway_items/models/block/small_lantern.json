@@ -1,0 +1,372 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "texture": "runaway_items:block/small_lantern",
+    "particle": "runaway_items:block/small_lantern"
+  },
+  "elements": [
+    {
+      "name": "cube",
+      "from": [
+        4,
+        6,
+        4
+      ],
+      "to": [
+        12,
+        15,
+        12
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            0.0,
+            0.0,
+            4.0,
+            4.5
+          ],
+          "texture": "#texture"
+        },
+        "east": {
+          "uv": [
+            4.0,
+            0.0,
+            8.0,
+            4.5
+          ],
+          "texture": "#texture"
+        },
+        "south": {
+          "uv": [
+            0.0,
+            4.5,
+            4.0,
+            9.0
+          ],
+          "texture": "#texture"
+        },
+        "west": {
+          "uv": [
+            4.0,
+            4.5,
+            8.0,
+            9.0
+          ],
+          "texture": "#texture"
+        },
+        "up": {
+          "uv": [
+            8.0,
+            0.0,
+            12.0,
+            4.0
+          ],
+          "texture": "#texture"
+        },
+        "down": {
+          "uv": [
+            8.0,
+            4.0,
+            12.0,
+            8.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "cube",
+      "from": [
+        5.5,
+        15,
+        5.5
+      ],
+      "to": [
+        10.5,
+        16,
+        10.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.5,
+            8.0,
+            13.0,
+            8.5
+          ],
+          "texture": "#texture"
+        },
+        "east": {
+          "uv": [
+            10.5,
+            8.5,
+            13.0,
+            9.0
+          ],
+          "texture": "#texture"
+        },
+        "south": {
+          "uv": [
+            10.5,
+            9.0,
+            13.0,
+            9.5
+          ],
+          "texture": "#texture"
+        },
+        "west": {
+          "uv": [
+            10.5,
+            9.5,
+            13.0,
+            10.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "cube",
+      "from": [
+        5.5,
+        0,
+        5.5
+      ],
+      "to": [
+        10.5,
+        6,
+        10.5
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            8.0,
+            8.0,
+            10.5,
+            11.0
+          ],
+          "texture": "#texture"
+        },
+        "east": {
+          "uv": [
+            0.0,
+            9.0,
+            2.5,
+            12.0
+          ],
+          "texture": "#texture"
+        },
+        "south": {
+          "uv": [
+            2.5,
+            9.0,
+            5.0,
+            12.0
+          ],
+          "texture": "#texture"
+        },
+        "west": {
+          "uv": [
+            5.0,
+            9.0,
+            7.5,
+            12.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "small_lantern_top_inner_north",
+      "from": [
+        5.5,
+        15,
+        5.49
+      ],
+      "to": [
+        10.5,
+        16,
+        5.5
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            10.5,
+            8.0,
+            13.0,
+            8.5
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "small_lantern_top_inner_east",
+      "from": [
+        10.5,
+        15,
+        5.5
+      ],
+      "to": [
+        10.51,
+        16,
+        10.5
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            10.5,
+            8.5,
+            13.0,
+            9.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "small_lantern_top_inner_south",
+      "from": [
+        5.5,
+        15,
+        10.5
+      ],
+      "to": [
+        10.5,
+        16,
+        10.51
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            10.5,
+            9.0,
+            13.0,
+            9.5
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "small_lantern_top_inner_west",
+      "from": [
+        5.49,
+        15,
+        5.5
+      ],
+      "to": [
+        5.5,
+        16,
+        10.5
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            10.5,
+            9.5,
+            13.0,
+            10.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "small_lantern_inner_north",
+      "from": [
+        5.5,
+        0,
+        5.49
+      ],
+      "to": [
+        10.5,
+        6,
+        5.5
+      ],
+      "faces": {
+        "south": {
+          "uv": [
+            8.0,
+            8.0,
+            10.5,
+            11.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "small_lantern_inner_east",
+      "from": [
+        10.5,
+        0,
+        5.5
+      ],
+      "to": [
+        10.51,
+        6,
+        10.5
+      ],
+      "faces": {
+        "west": {
+          "uv": [
+            0.0,
+            9.0,
+            2.5,
+            12.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "small_lantern_inner_south",
+      "from": [
+        5.5,
+        0,
+        10.5
+      ],
+      "to": [
+        10.5,
+        6,
+        10.51
+      ],
+      "faces": {
+        "north": {
+          "uv": [
+            2.5,
+            9.0,
+            5.0,
+            12.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    },
+    {
+      "name": "small_lantern_inner_west",
+      "from": [
+        5.49,
+        0,
+        5.5
+      ],
+      "to": [
+        5.5,
+        6,
+        10.5
+      ],
+      "faces": {
+        "east": {
+          "uv": [
+            5.0,
+            9.0,
+            7.5,
+            12.0
+          ],
+          "texture": "#texture"
+        }
+      }
+    }
+  ]
+}

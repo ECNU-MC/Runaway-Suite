@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "runaway_items:block/bianpao"
+    },
+    "facing=east": {
+      "model": "runaway_items:block/bianpao",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "runaway_items:block/bianpao",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "runaway_items:block/bianpao",
+      "y": 270
+    }
+  }
+}

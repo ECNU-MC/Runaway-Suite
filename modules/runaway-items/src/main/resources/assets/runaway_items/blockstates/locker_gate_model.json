@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "delivery=false": {
+      "model": "runaway_items:block/pickup_locker_gate"
+    },
+    "delivery=true": {
+      "model": "runaway_items:block/delivery_locker_gate"
+    }
+  }
+}

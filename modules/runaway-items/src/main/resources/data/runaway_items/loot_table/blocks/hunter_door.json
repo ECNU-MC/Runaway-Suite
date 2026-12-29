@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "condition": {
+            "type": "minecraft:match_block",
+            "blocks": "runaway_items:hunter_door",
+            "state": {
+              "half": "lower"
+            }
+          },
+          "name": "runaway_items:hunter_door"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "runaway_items:blocks/hunter_door"
+}
