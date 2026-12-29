@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | D1 | `runaway-core` 作为共享内核 | 其他模块依赖 core；功能模块之间不直接依赖，只通过 core 的服务接口和事件协作；缺失可选模块时降级。 |
 | D2 | P0 裁判台只做命令，高风险操作二次确认 | `runaway-referee` 不实现裁判客户端 GUI；命令先返回确认令牌，确认后执行；待确认动作只保存在内存。 |
-| D3 | 除任务外使用 TOML，任务使用数据包 JSON | 人数、名单、点位、冷却、分值等放 NeoForge server TOML；任务定义以数据包资源形式加载，类似原版配方。证据包、导出、留痕、配置哈希只输出 INFO 日志，不实现独立证据文件或强一致审计系统。 |
+| D3 | 除任务外使用 TOML，任务使用数据包 JSON | 人数、名单、点位、冷却、分值等放 NeoForge server TOML；任务 JSON 只保留 `type`、`start_at`、`end_at` 和该任务自己的超参数。`type` 是 `Identifier`（如 `runaway:team_formation`），由 `Codec` 的类型分发和任务类型注册表反序列化。任务判定逻辑全部写在继承 `RunawayTask` 的具体任务类中。证据包、导出、留痕、配置哈希只输出 INFO 日志，不实现独立证据文件或强一致审计系统。 |
 | D4 | 飞行猎人复用不可捕获猎人 | 不建立 `FlyingHunter` 状态、实体或独立命令；`hunterCaptureEnabled=false` 的猎人同时覆盖不可捕获猎人和飞行猎人。飞行器由 Immersive Aircraft 和工作人员处理，模组不接入该模组，也不实现飞行能力。任务 4 以配置的非捕获猎人目标/烟花箱计数判定，不区分飞行与非飞行。任务 1 结束时假猎人退场由工作人员执行，模组在任务清理阶段清理其绑定任务物品并记录日志。 |
 | D5 | 被捕获或 65:00 撤离失败时立即折算 | 出局事件发生时立即把逃走者个人分结算为 `floor(捕获前总分 × 10%)`，之后停止存活计分；捕获事件不给猎人增加个人分。 |
 
@@ -23,7 +23,7 @@
 | `runaway-core` | P0 | 比赛状态机、权威时钟、暂停、起跑 15 秒计时、捕获生效状态、出局记录、服务注册、公共 API 与事件 | `MatchApi`、`RunawayServices`、公共事件与数据类型 |
 | `runaway-roster` | P0 | 名单导入、学校、角色、队长、内鬼标签、猎人的 `hunterCaptureEnabled`、DQ 标记、密告封禁标记 | `RosterApi` |
 | `runaway-hunter` | P0 | 空手左键捕获校验、8 秒冷却、一次挥击一个主目标、有效捕获计数、最佳猎人数据 | `HunterApi` |
-| `runaway-terminal` | P0 | 任务 JSON 加载与冻结、任务发布/停止/到期/清理、组队登记、红包警报状态、指认进度、烟花箱进度 | `TaskApi` |
+| `runaway-terminal` | P0 | 任务 JSON 加载与冻结、任务调度、任务基类与四个内置任务子类、任务类型注册表、组队登记、红包警报状态、指认进度、烟花箱进度 | `TaskApi`、`TaskTypeRegistry` |
 | `runaway-items` | P0 | 任务物品、NPC、烟花箱、指认装置、撤离信标；交互与防复制；撤离引导 | 物品/方块/实体注册与交互 |
 | `runaway-score` | P0 | 个人积分账本、实时总分、重算校验、个人榜/最佳逃跑者排序、判罚与追加更正 | `ScoreApi` |
 | `runaway-isolation` | P0 | 出局隔离观赛、客户端信息隐藏、服务端旁观/传送限制、重连后恢复隔离 | `IsolationApi` |
@@ -83,12 +83,12 @@ core 是“谁仍然在比赛中”的唯一来源。`markOut` 按以下顺序�
 
 ```java
 public final class RunawayCoreApi {
-	public static MatchApi match() {
-		// 返回当前服务端的 MatchApi
+	public static @Nullable MatchApi match() {
+		// TODO 返回当前服务端的 MatchApi，未接入时返回 null
 	}
 
-	public static <T> Optional<T> service(Class<T> type) {
-		// 查询当前服务端已注册的可选模块接口
+	public static <T> @Nullable T service(Class<T> type) {
+		// TODO 查询当前服务端已注册的可选模块接口，未注册时返回 null
 	}
 
 	public static <T> void registerService(Class<T> type, T service) {
@@ -102,7 +102,7 @@ public final class RunawayCoreApi {
 - `MatchApi`：`phase()`、`ticks()`、`isPaused()`、`isCaptureEnabled()`、`isAcceptingGameplay()`、`outcome(UUID)`、`markOut(...)`、`startChallenge(...)`。
 - `RosterApi`：`find(UUID)`、`bySchool(String)`、`setHunterCaptureEnabled(...)`、`revealMole(UUID)`、`disqualify(...)`。
 - `HunterApi`：`tryCapture(...)`、`stats(UUID)`、`bestHunters()`。
-- `TaskApi`：`definitions()`、`runtime(TaskRef)`、`registerTeam(...)`、`accuse(...)`、`clearAlarm(...)`、`claimFirework(...)`。
+- `TaskApi`：`definitions()`、`activeTask(Identifier type)`、`registerTeam(...)`、`requestEnvelope(...)`、`accuse(...)`、`clearAlarm(...)`、`claimFirework(...)`；具体判定由活跃任务子类完成。
 - `ScoreApi`：`account(UUID)`、`personalRanking()`、`penalize(...)`、`correct(...)`、`verifyLedger()`。
 - `IsolationApi`：`isIsolated(UUID)`、`reapply(ServerPlayer)`。
 - `RecoveryApi`：P1 恢复接口，`protectionTicksRemaining(UUID)`、`isProtected(UUID)`。
@@ -147,16 +147,19 @@ public final class RunawayCoreApi {
 
 ### 4.3 terminal
 
-- `TaskDefinitionReloadListener` 继承 `SimpleJsonResourceReloadListener<TaskDefinition>`，通过 `AddServerReloadListenersEvent` 注册；加载 `data/<namespace>/runaway_task/*.json`。
-- 所有任务定义按 `publish_at` 排序。文件路径决定任务 ID，不在 JSON 内重复保存 ID。
-- 任务发布时递增该任务的 `generation`，之后发给物品/实体的 `TaskRef` 绑定 `(taskId, generation)`；旧代次一律视为无效。
-- `DEPLOYMENT_FROZEN` 时复制当前任务定义为冻结映射；比赛进行中收到数据包重载请求时忽略任务定义变化并记录 INFO。
-- 任务状态变化只产生 `TaskStateChangedEvent` 和任务日志，不调用 `ScoreApi`。`failure_actions` 只能是 `MARK_FAILED`、`CLEAR_TASK_ITEMS`、`REMOVE_TASK_ENTITIES`，枚举中没有积分动作。
-- 任务 1：保存队伍登记记录（成员、任务、代次、操作者、tick）；`retire_non_capturing_hunters_on_stop` 为 true 时在停止阶段清理任务物品并记录不可捕获猎人退场日志，不修改出局状态。未组队定位抓捕由 referee 调用 core 的 `UNORGANIZED_CAPTURE`。
-- 任务 2：到期时遍历当前在线、活跃的逃走者背包，以配置的红包物品 ID 和当前 `TaskRef` 判断是否持有红包；缺失者置为警报状态。警报只支持配置时刻或裁判台解除命令，每次状态变化发事件并写 INFO。
-- 任务 3：发起者必须是当前活跃且未出局的逃走者；已出局者不能发起指认。每名逃走者每个任务世代只能指认一次；目标可以是全部逃走者（含已出局）；正确时调用 `RosterApi.revealMole(target)` 并广播结果，错误不惩罚。
-- 任务 4：不创建或转换飞行猎人状态。烟花箱放置按任务配置的点位和数量推进 `TaskRuntime`，达到目标即标记任务完成；目标类型固定按非捕获猎人处理。
-- P0 只实现 4 种任务类型；旧私人委托不实现，遇到未知 `type` 的 JSON 时跳过并 INFO 记录。
+- `TaskConfigReloadListener` 继承 `SimpleJsonResourceReloadListener<TaskConfig>`，通过 `AddServerReloadListenersEvent` 注册；加载 `data/<namespace>/runaway_task/*.json`，按 `start_at` 排序。文件路径决定任务定义 ID，不在 JSON 内重复保存 ID；JSON 的 `type` 是独立的 `Identifier`。
+- `TaskConfig` 是可扩展接口（不再使用 sealed），`type()` 返回带命名空间的 `Identifier`。`TaskTypeRegistry` 以 `Identifier` 为键登记每种任务类型的 `MapCodec` 和 `TaskFactory`；内置四种类型使用 `runaway` 命名空间，例如 `runaway:team_formation`。附属模组可以用自己的 mod id 命名空间登记新类型，不会与内置类型冲突。
+- 任务 JSON 只描述 `type`、`start_at`、`end_at` 和类型超参数；JSON 不描述判定条件、失败动作或重连策略，这些都在任务类中实现。
+- `TaskManager` 只负责调度和任务生命周期外壳：到达 `start_at` 时递增该任务 `generation`，创建对应的 `RunawayTask` 子类并调用 `start`；活跃期间每 tick 调用 `tick`；到达 `end_at` 时调用 `end` 和清理。任务开始时发给物品/实体的 `TaskRef` 绑定 `(taskId, generation)`，旧代次一律无效。
+- `DEPLOYMENT_FROZEN` 时冻结当前 `Map<Identifier, TaskConfig>` 映射；比赛进行中收到数据包重载请求时忽略任务定义变化并记录 INFO。
+- `RunawayTask` 基类负责公共生命周期、`TaskRef`/状态/起止 tick 和公共事件；子类覆盖生命周期钩子并硬编码判定逻辑：
+  - `TeamFormationTask`：队伍人数、每个队伍的道具份数、站在猎人身前的持续秒数、黑色旗帜分配、未组队判定、任务结束时不可捕获猎人退场及道具清理。
+  - `RedEnvelopeAlertTask`：NPC 发红包的资格判定、到期背包扫描、未持有红包的警报触发、配置解除时刻或裁判台解除判定。
+  - `AccusationDeviceTask`：每名逃走者只可指认一次、发起者必须活跃未出局、可被指认对象的范围、错误不惩罚、正确后移除内鬼标签、禁止后续密告并公开广播。
+  - `FireworkBoxTargetTask`：烟花箱配置点位校验、消除计数和达到目标数量后的任务完成判定；不区分飞行猎人与不可捕获猎人。
+- `TaskManager` 读取 `TaskConfig.type()` 后从 `TaskTypeRegistry` 取出 `MapCodec` 和 `TaskFactory`，据此创建对应任务实例；`TaskApi` 的登记、发红包、指认、解除警报、烟花箱放置方法都委托当前活跃的任务实例，由任务类自行校验。
+- 任务运行时状态由各自子类保存和编解码，不再有统一的通用 `TaskRuntime` 字段。重连、失败、清理等行为在基类和子类中固定或由子类覆盖，不由任务 JSON 开关控制。
+- 任务状态变化只产生 `TaskStateChangedEvent` 和任务 INFO 日志，不调用 `ScoreApi`。P0 只实现 4 种任务类型；旧私人委托不实现，遇到未知 `type` 的 JSON 时跳过并 INFO 记录。
 
 ### 4.4 items
 
@@ -166,13 +169,13 @@ public final class RunawayCoreApi {
 - 跨模块共享的 TaskRef 和任务物品数据组件由 core 注册，terminal 和 items 通过 core 的类型读取，不互相 import 对方实现。
 - 右键/拾取/使用前先比较 TaskRef 与当前任务世代；旧代次物品保持不可用，必要时由清理动作移除。
 - 丢弃、放入容器、交易、合成、复制路径由物品方法和 `PlayerDropItemEvent`、`ItemEntityPickupEvent`、`PlayerContainerEvent`、`PlayerInteractEvent` 等事件共同拦截。任务物品默认不可消耗、不可交换、不可存箱，除非任务配置明确允许。
-- 任务 1 发布时为名单中的不可捕获猎人发放组队物品，`black_flag_hunters` 指定的人改发黑色旗帜。有效逃走者在猎人面前持续配置的 1 秒后获得一份绑定当前 TaskRef 的道具。
-- 红包由 NPC 交互发放；只发给当前活跃逃走者且同一任务世代不重复持有。任务 2 只读取是否持有红包，不消耗红包。
+- items 模块只提供物品收发 helper；任务 1 发给哪些不可捕获猎人、`black_flag_hunters` 指定谁、谁能在持续多久后取得一份绑定当前 TaskRef 的道具，由 `TeamFormationTask` 决定并调用 helper。有效逃走者在猎人面前持续配置秒数才可取得，默认 1 秒。
+- 红包由 NPC 交互触发后调用 `TaskApi.requestEnvelope`；是否发放给当前活跃逃走者、同一任务世代是否已持有，由 `RedEnvelopeAlertTask` 判定。任务 2 只读取是否持有红包，不消耗红包。
 - 被捕获或出局时，items 清理该玩家当前任务世代的组队道具并写日志；不产生额外掉落复制。
 
 **方块与实体**
 
-- `FireworkBoxBlock`/`FireworkBoxBlockEntity` 用于烟花箱；放置时校验任务点位和目标数量，推进任务计数。
+- `FireworkBoxBlock`/`FireworkBoxBlockEntity` 用于烟花箱；放置时调用 `TaskApi.claimFirework`，由活跃的 `FireworkBoxTargetTask` 校验点位和目标数量并推进计数。
 - `AccusationDeviceBlock` 接收玩家右键，服务端返回一次性可点击的目标玩家列表；玩家提交后调用 `TaskApi.accuse`，不实现独立客户端 GUI。
 - `EvacuationBeaconBlock` 使用 TOML 中的信标点位；撤离服务只在 `EVACUATION` 阶段累计连续停留 tick。
 - `NpcEntity` 继承 `PathfinderMob`，无攻击目标和攻击行为；用于红包任务发放与任务媒介。实体生成时根据任务 JSON 点位创建，并绑定 TaskRef。
@@ -296,27 +299,6 @@ public record TaskRef(
 ) {
 }
 
-public record TaskRuntime(
-		TaskRef ref,
-		TaskStatus status,
-		long startedTicks,
-		long expireTicks,
-		List<PlayerTaskState> players,
-		List<TeamRecord> teams,
-		boolean alarmActive,
-		int fireworkCount
-) {
-}
-
-public record PlayerTaskState(
-		UUID playerId,
-		boolean completed,
-		boolean failed,
-		boolean accused,
-		boolean hasEnvelope
-) {
-}
-
 public record TeamRecord(
 		UUID leaderId,
 		List<UUID> memberIds,
@@ -334,6 +316,7 @@ public record TaskItemData(
 ```
 
 `MatchSavedData`、`RosterSavedData` 等只保存本模块状态；UI 使用的 DTO 不直接作为持久化格式，必要时在模块内转换为 `Codec` 记录。
+任务配置的类型注册模型见 7.2；任务的运行期字段放在各具体 `RunawayTask` 子类中，由子类自己的状态记录和 `Codec` 负责序列化。
 
 ## 6. 持久化
 
@@ -344,7 +327,7 @@ public record TaskItemData(
 | `runaway_core:match` | core | 阶段、比赛 tick、暂停、捕获生效状态及覆盖标记、配置指纹、出局记录、起跑游戏队列与倒计时 |
 | `runaway_roster:roster` | roster | 当前 `RosterEntry` 快照，包括运行期修改的 `mole`、`whistleBlocked`、`hunterCaptureEnabled`、`disqualified` |
 | `runaway_hunter:hunter` | hunter | 每个猎人的有效捕获数、冷却截止 tick |
-| `runaway_terminal:task` | terminal | 任务运行时状态、代次、队伍登记、指认标记、警报、烟花箱进度 |
+| `runaway_terminal:task` | terminal | 公共 `TaskRef`/状态/起止 tick，以及各任务子类自己的运行期状态（由子类 `Codec` 编解码） |
 | `runaway_score:score` | score | 追加式积分分录和实时账户缓存；重载时可从分录重建 |
 | `runaway_referee:referee` | referee | 申诉记录及结论；待确认动作不持久化 |
 | `runaway_items:task_world` | items | 任务生成的方块位置、实体 UUID、TaskRef，用于重载/重启后的恢复和旧代次清理 |
@@ -397,54 +380,71 @@ TOML 使用 NeoForge server config，每个模块一份 `<modid>-server.toml`。
 
 ### 7.2 任务 JSON
 
-任务定义路径：`data/<namespace>/runaway_task/<path>.json`。例如 `data/runaway_terminal/runaway_task/team_formation.json` 对应 `runaway_terminal:team_formation`。所有数据包中的定义合并加载，按 `publish_at` 排序后构成冻结任务序列。
+任务定义路径：`data/<namespace>/runaway_task/<path>.json`。例如 `data/runaway/runaway_task/team_formation.json` 对应任务定义 ID `runaway:team_formation`；JSON 根字段 `type` 指向任务类型注册表中的 `runaway:team_formation`。任务定义 ID 由文件路径决定，`type` 决定使用哪个配置 Codec 和任务类，两者相互独立；内置任务两者相同。所有数据包中的定义合并加载，按 `start_at` 排序后构成冻结任务序列。
+
+每份 JSON 只描述类型、起止时间和该任务自己的超参数；判定条件、失败处理、清理和重连行为不写入 JSON。
 
 公共字段：
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
-| `type` | string | `team_formation`、`red_envelope_alert`、`accusation_device`、`firework_box_target` 之一 |
-| `publish_at` | number | 发布时刻，相对开赛秒数 |
-| `stop_at` | number | 停止发放/停止接受交互时刻 |
-| `expire_at` | number | 到期扫描时刻 |
-| `clear_at` | number | 清理实体、任务物品和旧代次的时刻 |
-| `resume_on_reconnect` | boolean | 掉线重连后保留当前任务与剩余时间，默认 true |
-| `failure_actions` | string[] | `MARK_FAILED`、`CLEAR_TASK_ITEMS`、`REMOVE_TASK_ENTITIES` 的组合；不能包含积分动作 |
-| `params` | object | 按 `type` 区分的参数 |
+| `type` | Identifier 字符串 | 任务类型 ID，例如 `runaway:team_formation`；内置类型使用 `runaway` 命名空间 |
+| `start_at` | number | 任务开始时刻，相对开赛秒数；到达时调用任务实例 `start` |
+| `end_at` | number | 任务结束时刻，相对开赛秒数；到达时调用任务实例 `end` 和清理 |
 
-任务 1 示例：
+任务 1 的完整 schema 示例（超参数扁平放在根对象，不额外包一层 `params`）：
 
 ```json
 {
-  "type": "team_formation",
-  "publish_at": 0,
-  "stop_at": 300,
-  "expire_at": 600,
-  "clear_at": 900,
-  "resume_on_reconnect": true,
-  "failure_actions": ["MARK_FAILED", "CLEAR_TASK_ITEMS"],
-  "params": {
-    "team_size": 2,
-    "item_count": 2,
-    "acquire_hold_seconds": 1.0,
-    "black_flag_hunters": ["00000000-0000-0000-0000-000000000000"],
-    "retire_non_capturing_hunters_on_stop": true
-  }
+  "type": "runaway:team_formation",
+  "start_at": 0,
+  "end_at": 300,
+  "team_size": 2,
+  "item_count": 2,
+  "acquire_seconds": 1.0,
+  "black_flag_hunters": ["00000000-0000-0000-0000-000000000000"]
 }
 ```
 
-各类 `params`：
+各类任务自己的 schema：
 
 | 类型 | 字段 |
 | --- | --- |
-| `team_formation` | `team_size`、`item_count`、`acquire_hold_seconds`、`black_flag_hunters`、`retire_non_capturing_hunters_on_stop` |
-| `red_envelope_alert` | `npcs`（点位和发放数量）、`release_at`（可选，警报配置解除时刻）、`envelope_item`（默认 `runaway_items:red_envelope`） |
-| `accusation_device` | `devices`（设备点位列表）；目标范围固定为全部逃走者，含已出局者 |
-| `firework_box_target` | `boxes`（烟花箱点位列表）、`required_count`（默认 4）；目标类型按不可捕获猎人处理 |
+| `runaway:team_formation` | `team_size`、`item_count`、`acquire_seconds`、`black_flag_hunters` |
+| `runaway:red_envelope_alert` | `npcs`（点位和发放数量）、`alarm_release_at`（可选，任务自己的警报解除时刻）、`envelope_item`（默认 `runaway_items:red_envelope`） |
+| `runaway:accusation_device` | `devices`（设备点位列表）；目标范围、公开方式和错误处理固定由 `AccusationDeviceTask` 判定 |
+| `runaway:firework_box_target` | `boxes`（烟花箱点位列表）、`required_count`（默认 4）；任务完成判定由 `FireworkBoxTargetTask` 实现 |
 
 点位统一用 `{ "dimension": "minecraft:overworld", "pos": [x, y, z] }` 表示。任务 1 的不可捕获猎人退场只清理绑定任务物品并记录退场日志，不将不可捕获猎人记为出局，也不创建飞行状态。
 
-## 8. 必要的类继承链
+```java
+public interface TaskConfig {
+	Identifier type();
+
+	int startAt();
+
+	int endAt();
+}
+```
+
+`TaskTypeRegistry` 以 `Identifier` 为键保存 `TaskType(Identifier id, MapCodec<? extends TaskConfig> mapCodec, TaskFactory factory)`。`TaskFactory` 负责从已经反序列化的具体配置创建 `RunawayTask` 子类。任务类型反序列化使用 Identifier 分发：
+
+```java
+Codec<TaskConfig> CODEC = Identifier.CODEC.partialDispatch(
+		"type",
+		config -> DataResult.success(config.type()),
+		id -> {
+			TaskType type = TaskTypeRegistry.find(id);
+			return type == null
+					? DataResult.error(() -> "Unknown task type: " + id)
+					: DataResult.success(type.mapCodec());
+		}
+);
+```
+
+内置类型由 `runaway-terminal` 在模组初始化阶段以 `runaway:<name>` 注册。附属模组需依赖 `runaway_terminal`，用自己的 mod id 命名空间调用 `TaskTypeRegistry.register(Identifier id, MapCodec<? extends TaskConfig> mapCodec, TaskFactory factory)`，注册新的 `TaskConfig`、`MapCodec` 和 `RunawayTask` 子类；重复 ID 拒绝注册并记录 WARN。遇到未知类型、字段缺失或 `end_at <= start_at` 时反序列化失败，数据包加载阶段记录日志并跳过该任务。任务 JSON 不再拥有通用的 `failure_actions`、`resume_on_reconnect`、`stop_at`、`expire_at`、`clear_at` 字段；确实需要额外时刻的任务，把该时刻作为自己的超参数并在对应任务类中解释（如任务的 `alarm_release_at`）。
+
+## 8. 类继承链
 
 ```text
 RunawayCore / RunawayRoster / ... / RunawayBroadcast
@@ -460,8 +460,14 @@ SavedData
 ├─ TaskWorldSavedData
 └─ RecoverySavedData（P1）
 
-SimpleJsonResourceReloadListener<TaskDefinition>
-└─ TaskDefinitionReloadListener
+SimpleJsonResourceReloadListener<TaskConfig>
+└─ TaskConfigReloadListener
+
+RunawayTask（abstract）
+├─ TeamFormationTask
+├─ RedEnvelopeAlertTask
+├─ AccusationDeviceTask
+└─ FireworkBoxTargetTask
 
 Item
 └─ BoundTaskItem
@@ -485,9 +491,46 @@ Screen
 └─ TerminalScreen（P1）
 ```
 
+- `TaskManager` 负责按配置创建并调度具体任务实例，不是任务类的父类；每个具体任务类覆盖基类钩子来实现自己的判定。`RunawayTask` 和 `TaskConfig` 对所有模组开放，附属模组可注册自己的任务类型、配置类和任务子类。
 - HUD 层实现 `GuiLayer`，在 `RegisterGuiLayersEvent` 中注册；不是实体或方块。
 - 不创建 `FlyingHunterEntity`、`FlyingHunterState` 或对应的飞行能力代码。
 - `CustomPacketPayload` 的请求/快照使用 record 实现，并配套 `StreamCodec`；P0 只有隔离和必要的 HUD 同步使用网络包，裁判台不新增客户端包。
+
+```java
+public abstract class RunawayTask {
+	protected final TaskRef ref;
+	protected final TaskConfig config;
+	protected TaskStatus status = TaskStatus.PENDING;
+
+	protected RunawayTask(TaskRef ref, TaskConfig config) {
+		// 保存任务身份和类型化配置
+	}
+
+	public final void start(TaskContext context) {
+		// 公共状态转换后调用 onStart
+	}
+
+	public final void tick(TaskContext context) {
+		// 公共暂停/阶段检查后调用 onTick
+	}
+
+	public final void end(TaskContext context) {
+		// 公共状态转换后调用 onEnd 和 onCleanup
+	}
+
+	protected abstract void onStart(TaskContext context);
+
+	protected abstract void onTick(TaskContext context);
+
+	protected abstract void onEnd(TaskContext context);
+
+	protected void onCleanup(TaskContext context) {
+	}
+
+	protected void onPlayerReconnect(TaskContext context, ServerPlayer player) {
+	}
+}
+```
 
 ## 9. Mixin
 
@@ -502,7 +545,7 @@ Screen
 
 Mixin 文件放在 `runaway-isolation` 的 `mixin` 包，服务端/客户端配置分别放入模块的 Mixin JSON，并在 `neoforge.mods.toml` 中登记；新增方法或字段统一使用 `runaway_isolation$` 前缀。捕获、计分、任务、撤离和物品保护不写 Mixin。
 
-## 10. 关键交互时序
+## 10. 交互时序
 
 ### 10.1 开赛与时间节点
 
@@ -513,18 +556,18 @@ sequenceDiagram
     participant Ref as RefereeService
     participant Core as MatchService
     participant Bus as NeoForge.EVENT_BUS
-    participant Term as TaskService
+    participant Term as TaskManager
 
     Admin->>Ref: freeze（二次确认）
     Ref->>Core: freeze()
     Core->>Core: RESET → DEPLOYMENT_FROZEN
     Core->>Bus: MatchPhaseChangedEvent
-    Bus-->>Term: 冻结任务定义并打 INFO 配置指纹
+    Bus-->>Term: 冻结 TaskConfig 映射并打 INFO 配置指纹
     Admin->>Ref: start（二次确认）
     Ref->>Core: start()
     Core->>Core: DEPLOYMENT_FROZEN → RUNNING，ticks=0
     Core->>Bus: MatchPhaseChangedEvent
-    Bus-->>Term: 发布 publish_at=0 的任务
+    Bus-->>Term: 为 start_at=0 的任务创建实例并调用 start()
 
     loop 每个服务端 tick
         Core->>Core: RUNNING/EVACUATION 且未暂停时 ticks++
@@ -578,24 +621,24 @@ sequenceDiagram
     end
 ```
 
-### 10.3 任务到期、红包警报与解除
+### 10.3 任务调度、红包警报与解除
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant Tick as ServerTickEvent
-    participant Task as TaskService
+    participant Task as TaskManager/RedEnvelopeAlertTask
     participant Inv as 玩家背包/任务物品
     participant Bus as NeoForge.EVENT_BUS
     participant Optional as HUD/播报（可选）
     participant Ref as RefereeService
 
-    Tick->>Task: tickTasks()
-    alt 到达发布、停止、到期或清理时刻
-        Task->>Task: 更新任务状态与 TaskRef；不写积分
+    Tick->>Task: tick active tasks
+    alt 到达任务 start_at 或 end_at
+        Task->>Task: 创建/结束任务实例并调用对应钩子；不写积分
         Task->>Bus: TaskStateChangedEvent
     end
-    alt 任务 2 到期
+    alt RedEnvelopeAlertTask 到达 end_at
         Task->>Inv: 扫描在线活跃逃走者是否持有当前红包
         Task->>Task: 对缺失者置 alarmActive=true
         Task->>Bus: TaskStateChangedEvent
@@ -638,6 +681,9 @@ sequenceDiagram
 
 - 每个功能模块的 `neoforge.mods.toml` 声明 `runaway_core` required，并只依赖 core 的公共类型。
 - 所有出局只能经过 `MatchApi.markOut`；所有计分只能经过 `ScoreApi`；所有任务事件不得调用积分接口。
+- 任务 JSON 只包含 `type`、`start_at`、`end_at` 和类型专属超参数；`type` 是带命名空间的 `Identifier`，通过 `Identifier.CODEC.partialDispatch` 和 `TaskTypeRegistry` 还原为可扩展的 `TaskConfig`，判定逻辑不在 JSON 中描述。
+- 内置任务类型使用 `runaway` 命名空间，附属模组注册的任务类型使用自己的 mod id 命名空间；任务类型 ID 不设固定枚举，重复注册被拒绝并记录 WARN。
+- `TaskManager` 只负责调度和公共生命周期；组队、红包、指认、烟花箱的判定分别硬编码在继承 `RunawayTask` 的具体任务类里。
 - 捕获无效路径不写冷却，挥击键覆盖多人同时命中的首个目标。
 - 暂停和 65:00 后，任务、捕获、撤离、QTE 和计分入口统一失败。
 - 物品带有 TaskRef；旧代次和已出局玩家的任务物品失效；丢弃、存箱、交易、合成路径被拦截。

@@ -23,3 +23,10 @@ ${mod_description}
 	versionRange="${minecraft_version_range}"
 	ordering="NONE"
 	side="BOTH"
+
+[[dependencies.${mod_id}]]
+	modId="runaway_core"
+	type="required"
+	versionRange="[${mod_version},)"
+	ordering="NONE"
+	side="BOTH"
