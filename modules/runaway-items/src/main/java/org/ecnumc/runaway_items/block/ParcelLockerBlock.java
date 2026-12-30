@@ -56,13 +56,13 @@ public class ParcelLockerBlock extends BaseEntityBlock {
         return InteractionResult.SUCCESS;
     }
 
-    @Override
-    public @Nullable BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
+    @Override @Nullable
+    public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new LockerBlockEntity(pos, state);
     }
 
-    @Override
-    public <T extends BlockEntity> @Nullable BlockEntityTicker<T> getTicker(
+    @Override @Nullable
+    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(
             Level level, BlockState state, BlockEntityType<T> type) {
         if (level.isClientSide()) {
             return createTickerHelper(type, RunawayItems.LOCKER_BLOCK_ENTITY.get(), LockerBlockEntity::clientTick);

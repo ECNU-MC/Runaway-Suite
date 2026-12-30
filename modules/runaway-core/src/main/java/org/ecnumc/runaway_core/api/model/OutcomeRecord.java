@@ -12,6 +12,8 @@ import java.util.UUID;
  * @param ticks 出局时的比赛 tick
  * @param actorId 触发者，可为空
  * @param eventId 唯一事件 ID
+ *
+ * @author liudongyu
  */
 public record OutcomeRecord(
 		UUID playerId,

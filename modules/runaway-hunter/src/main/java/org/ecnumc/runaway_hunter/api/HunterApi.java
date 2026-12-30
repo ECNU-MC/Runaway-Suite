@@ -29,7 +29,8 @@ public interface HunterApi {
 	 * @param hunterId 猎人 UUID
 	 * @return 猎人统计，未找到时返回 null
 	 */
-	default @Nullable HunterStats stats(UUID hunterId) {
+	@Nullable
+	default HunterStats stats(UUID hunterId) {
 		// TODO 由 runaway_hunter 实现
 		return null;
 	}
@@ -37,9 +38,9 @@ public interface HunterApi {
 	/**
 	 * 获取最佳猎人榜。
 	 *
-	 * @return 最佳猎人榜列表，尚未实现时返回 null
+	 * @return 最佳猎人榜列表
 	 */
-	default @Nullable List<HunterRankEntry> bestHunters() {
+	default List<HunterRankEntry> bestHunters() {
 		// TODO 由 runaway_hunter 实现
 		return null;
 	}

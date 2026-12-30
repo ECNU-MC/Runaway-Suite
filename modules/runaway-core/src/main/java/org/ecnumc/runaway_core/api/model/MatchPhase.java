@@ -2,6 +2,8 @@ package org.ecnumc.runaway_core.api.model;
 
 /**
  * 比赛阶段。
+ *
+ * @author liudongyu
  */
 public enum MatchPhase {
 	/**

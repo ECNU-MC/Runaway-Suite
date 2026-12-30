@@ -6,6 +6,8 @@ import net.minecraft.resources.Identifier;
  * 可扩展的任务配置接口。
  * <p>
  * 各任务类型实现自己的超参数 schema；具体反序列化和判定由 runaway-terminal 注册的任务类型与任务类负责。
+ *
+ * @author liudongyu
  */
 public interface TaskConfig {
 	/**

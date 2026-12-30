@@ -11,6 +11,8 @@ import java.util.UUID;
 
 /**
  * 比赛状态、权威时钟和出局记录的公共服务接口。
+ *
+ * @author liudongyu
  */
 public interface MatchApi {
 	/**
@@ -18,7 +20,8 @@ public interface MatchApi {
 	 *
 	 * @return 当前阶段，未接入时返回 null
 	 */
-	default @Nullable MatchPhase phase() {
+	@Nullable
+	default MatchPhase phase() {
 		// TODO 由 runaway_core 实现
 		return null;
 	}
@@ -69,7 +72,8 @@ public interface MatchApi {
 	 * @param playerId 玩家 UUID
 	 * @return 出局记录，玩家未出局时返回 null
 	 */
-	default @Nullable OutcomeRecord outcome(UUID playerId) {
+	@Nullable
+	default OutcomeRecord outcome(UUID playerId) {
 		// TODO 由 runaway_core 实现
 		return null;
 	}

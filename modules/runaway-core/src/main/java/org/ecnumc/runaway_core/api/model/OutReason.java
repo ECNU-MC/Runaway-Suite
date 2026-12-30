@@ -2,6 +2,8 @@ package org.ecnumc.runaway_core.api.model;
 
 /**
  * 玩家出局原因。
+ *
+ * @author liudongyu
  */
 public enum OutReason {
 	/**

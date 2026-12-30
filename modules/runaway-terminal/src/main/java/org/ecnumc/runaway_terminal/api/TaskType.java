@@ -10,6 +10,8 @@ import org.ecnumc.runaway_terminal.api.model.TaskConfig;
  * @param id 带命名空间的任务类型 ID
  * @param mapCodec 该任务类型的配置编解码器
  * @param factory 该任务类型的任务实例工厂
+ *
+ * @author liudongyu
  */
 public record TaskType(
 		Identifier id,
