@@ -41,15 +41,15 @@ public final class ModBlocks {
 	public static final DeferredBlock<GiveupDeskBlock> GIVEUPDESK_BLOCK =
 			BLOCKS.registerBlock("giveupdesk", GiveupDeskBlock::new, RunawayItemsBlockProperties::giveupDesk);
 	public static final DeferredBlock<Block> LANTERN_BLOCK =
-			BLOCKS.registerSimpleBlock("lantern", RunawayItemsBlockProperties::lantern);
+			BLOCKS.registerBlock("lantern", LanternBlock::new, RunawayItemsBlockProperties::lantern);
 	public static final DeferredBlock<FireworkBlock> FIREWORK_BLOCK =
 			BLOCKS.registerBlock("firework", FireworkBlock::new, RunawayItemsBlockProperties::firework);
 	public static final DeferredBlock<SpringCoupletBlock> CHUNLIAN_BLOCK =
 			BLOCKS.registerBlock("chunlian", SpringCoupletBlock::new, RunawayItemsBlockProperties::springCouplet);
 	public static final DeferredBlock<RoadblockBlock> ROADBLOCK_BLOCK =
 			BLOCKS.registerBlock("roadblock", RoadblockBlock::new, RunawayItemsBlockProperties::roadblock);
-	public static final DeferredBlock<Block> PACKAGE_BLOCK =
-			BLOCKS.registerSimpleBlock("package", RunawayItemsBlockProperties::packageBlock);
+	public static final DeferredBlock<PackageBlock> PACKAGE_BLOCK =
+			BLOCKS.registerBlock("package", PackageBlock::new, RunawayItemsBlockProperties::packageBlock);
 	public static final DeferredBlock<LockerGateModelBlock> LOCKER_GATE_MODEL_BLOCK =
 			BLOCKS.registerBlock("locker_gate_model", LockerGateModelBlock::new, RunawayItemsBlockProperties::lockerGateModel);
 	public static final DeferredBlock<ParcelLockerBlock> DELIVERY_LOCKER_BLOCK =
