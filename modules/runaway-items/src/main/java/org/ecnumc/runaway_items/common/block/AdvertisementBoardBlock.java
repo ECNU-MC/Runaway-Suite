@@ -1,6 +1,5 @@
-package org.ecnumc.runaway_items.block;
+package org.ecnumc.runaway_items.common.block;
 
-import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.BlockGetter;
@@ -9,6 +8,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+
+import java.util.Map;
 
 /**
  * 广告牌方块
@@ -31,8 +32,7 @@ public class AdvertisementBoardBlock extends HorizontalFacingBlock {
 	}
 
 	@Override
-	protected VoxelShape getCollisionShape(
-			BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+	protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
 		return SHAPES.get(state.getValue(FACING));
 	}
 }
