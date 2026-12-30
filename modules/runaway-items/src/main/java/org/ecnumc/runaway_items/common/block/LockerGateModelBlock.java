@@ -1,4 +1,4 @@
-package org.ecnumc.runaway_items.block;
+package org.ecnumc.runaway_items.common.block;
 
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -11,15 +11,15 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
  * normal baked-model pipeline.
  */
 public class LockerGateModelBlock extends Block {
-    public static final BooleanProperty DELIVERY = BooleanProperty.create("delivery");
+	public static final BooleanProperty DELIVERY = BooleanProperty.create("delivery");
 
-    public LockerGateModelBlock(Properties properties) {
-        super(properties);
-        this.registerDefaultState(this.stateDefinition.any().setValue(DELIVERY, false));
-    }
+	public LockerGateModelBlock(Properties properties) {
+		super(properties);
+		this.registerDefaultState(this.stateDefinition.any().setValue(DELIVERY, false));
+	}
 
-    @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(DELIVERY);
-    }
+	@Override
+	protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+		builder.add(DELIVERY);
+	}
 }

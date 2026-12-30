@@ -16,7 +16,8 @@ public interface RosterApi {
 	 * @param playerId 玩家 UUID
 	 * @return 名单条目，不存在时返回 null
 	 */
-	default @Nullable RosterEntry find(UUID playerId) {
+	@Nullable
+	default RosterEntry find(UUID playerId) {
 		// TODO 由 runaway_roster 实现
 		return null;
 	}
@@ -25,9 +26,9 @@ public interface RosterApi {
 	 * 查询某学校的全部名单条目。
 	 *
 	 * @param schoolId 学校标识
-	 * @return 名单条目列表，尚未实现时返回 null
+	 * @return 名单条目列表
 	 */
-	default @Nullable List<RosterEntry> bySchool(String schoolId) {
+	default List<RosterEntry> bySchool(String schoolId) {
 		// TODO 由 runaway_roster 实现
 		return null;
 	}

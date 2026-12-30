@@ -1,10 +1,11 @@
 package org.ecnumc.runaway_items.client;
 
-import org.ecnumc.runaway_items.RunawayItems;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import org.ecnumc.runaway_items.RunawayItems;
+import org.ecnumc.runaway_items.register.ModBlockEntities;
 
 @Mod(value = RunawayItems.MODID, dist = Dist.CLIENT)
 public final class RunawayItemsClient {
@@ -13,6 +14,6 @@ public final class RunawayItemsClient {
     }
 
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerBlockEntityRenderer(RunawayItems.LOCKER_BLOCK_ENTITY.get(), LockerRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.LOCKER_BLOCK_ENTITY.get(), LockerRenderer::new);
     }
 }

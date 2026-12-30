@@ -4,6 +4,8 @@ import java.util.UUID;
 
 /**
  * 掉线保护和状态恢复的公共服务接口。
+ *
+ * @author liudongyu
  */
 public interface RecoveryApi {
 	/**

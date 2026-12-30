@@ -12,6 +12,8 @@ import java.util.UUID;
  * @param penaltyCount 判罚次数
  * @param disqualified 是否被取消资格
  * @param rank 并列名次
+ *
+ * @author liudongyu
  */
 public record RankingEntry(
 		UUID playerId,

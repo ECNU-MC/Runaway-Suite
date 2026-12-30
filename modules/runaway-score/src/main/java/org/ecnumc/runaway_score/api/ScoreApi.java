@@ -9,6 +9,8 @@ import java.util.UUID;
 
 /**
  * 个人积分账本、排名、判罚和核验的公共服务接口。
+ *
+ * @author liudongyu
  */
 public interface ScoreApi {
 	/**
@@ -17,7 +19,8 @@ public interface ScoreApi {
 	 * @param playerId 玩家 UUID
 	 * @return 积分快照，未找到时返回 null
 	 */
-	default @Nullable ScoreAccount account(UUID playerId) {
+	@Nullable
+	default ScoreAccount account(UUID playerId) {
 		// TODO 由 runaway_score 实现
 		return null;
 	}
@@ -25,9 +28,9 @@ public interface ScoreApi {
 	/**
 	 * 获取个人积分榜。
 	 *
-	 * @return 个人积分榜列表，尚未实现时返回 null
+	 * @return 个人积分榜列表
 	 */
-	default @Nullable List<RankingEntry> personalRanking() {
+	default List<RankingEntry> personalRanking() {
 		// TODO 由 runaway_score 实现
 		return null;
 	}

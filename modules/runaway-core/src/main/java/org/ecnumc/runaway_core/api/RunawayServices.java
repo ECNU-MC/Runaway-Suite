@@ -6,12 +6,10 @@ import org.jspecify.annotations.Nullable;
  * 服务端可选模块接口注册表。
  * <p>
  * 功能模块在服务端启动时注册实现，服务端停止时清理；当前仅保留方法签名和占位返回值。
+ *
+ * @author liudongyu
  */
 public final class RunawayServices {
-	private RunawayServices() {
-		// 工具类禁止实例化
-	}
-
 	/**
 	 * 注册一个可选服务接口。
 	 *
@@ -40,5 +38,9 @@ public final class RunawayServices {
 	 */
 	public static void clear() {
 		// TODO 清空服务注册表
+	}
+
+	private RunawayServices() {
+		// 工具类禁止实例化
 	}
 }

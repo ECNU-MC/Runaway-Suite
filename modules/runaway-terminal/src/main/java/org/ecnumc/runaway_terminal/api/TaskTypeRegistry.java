@@ -10,6 +10,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * 内置任务类型使用 {@code runaway} 命名空间；附属模组应使用自己的 mod id 命名空间注册，
  * 以避免类型标识冲突。当前仅保留 API 占位实现。
+ *
+ * @author liudongyu
  */
 public final class TaskTypeRegistry {
 	/**
@@ -50,7 +52,8 @@ public final class TaskTypeRegistry {
 	 * @param id 任务类型 ID
 	 * @return 已注册的任务类型，未找到时返回 null
 	 */
-	public static @Nullable TaskType find(Identifier id) {
+	@Nullable
+	public static TaskType find(Identifier id) {
 		// TODO 从任务类型注册表读取
 		return null;
 	}

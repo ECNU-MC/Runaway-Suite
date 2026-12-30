@@ -80,23 +80,33 @@ core 是“谁仍然在比赛中”的唯一来源。`markOut` 按以下顺序�
 
 ### 3.3 公共 API 与事件
 
-`RunawayCoreApi` 只提供静态入口，不保存跨服务器单例：
+`RunawayCoreApi` 只是静态查询入口，不保存跨服务器会话的业务单例：
 
 ```java
 public final class RunawayCoreApi {
-	public static @Nullable MatchApi match() {
-		// TODO 返回当前服务端的 MatchApi，未接入时返回 null
+	@Nullable
+	public static MatchApi match() {
+		// TODO 解析当前 MinecraftServer 对应的 MatchApi，未接入时返回 null
 	}
 
-	public static <T> @Nullable T service(Class<T> type) {
-		// TODO 查询当前服务端已注册的可选模块接口，未注册时返回 null
+	@Nullable
+	public static <T> T service(Class<T> type) {
+		// TODO 解析当前 MinecraftServer 的服务表，未注册时返回 null
 	}
 
 	public static <T> void registerService(Class<T> type, T service) {
-		// 服务端启动时注册，服务端停止时清理
+		// TODO 在 ServerStartingEvent 阶段为当前 MinecraftServer 注册
 	}
 }
 ```
+
+**服务注册表的生命周期**
+
+- 单人游戏的内置服务端（包括从该存档“对局域网开放”的联机）随世界存档创建和销毁。退出存档时服务端停止；进入另一个存档时会创建新的 `MinecraftServer`，但模组类的静态状态仍保留在同一客户端 JVM 中。
+- `RunawayServices` 不能把服务实现保存在进程级静态单例中。注册表按 `MinecraftServer` 实例隔离：`RunawayCoreApi.match()` 和 `service(Class)` 每次调用时通过 `ServerLifecycleHooks.getCurrentServer()` 取得当前服务端并查询该实例的服务表；没有当前服务端或该服务端尚未注册对应接口时返回 null，不能回落到上一会话的实例。
+- core 在 `ServerAboutToStartEvent` 为当前服务端建立空注册表，各模块在 `ServerStartingEvent` 注册绑定当前服务端的实现；`ServerStoppedEvent` 按事件携带的 `MinecraftServer` 移除该实例的整张表并释放服务引用。不能用全局清空或按“当前服务器”清理，避免旧服务端的收尾误删或遗留下一会话的注册。服务注册不得放在模组构造器或静态初始化中。
+- 调用方不得把服务接口实例存入 static 字段、模组级单例或跨会话缓存；应在调用时获取，或仅在单个服务端会话内持有。服务实现不得引用其他存档的世界、玩家、`SavedData`、调度任务或线程，停服时随注册表一起释放。
+- 进程级静态表只保存与存档无关的元数据，例如 `TaskTypeRegistry` 的任务类型、`MapCodec` 和工厂。工厂和任务配置不得捕获服务器或存档状态，任务在调用时通过 `TaskContext` 获取当前服务端上下文。
 
 公共接口与关键方法：
 
@@ -682,6 +692,7 @@ sequenceDiagram
 ## 11. 实现检查清单
 
 - 每个功能模块的 `neoforge.mods.toml` 声明 `runaway_core` required；公共 API 位于所属模块的 `api` 包，跨模块只消费对方 API 接口并通过服务注册表查询，不引用实现类。
+- 服务注册表按 `MinecraftServer` 实例建立和释放，`ServerStoppedEvent` 按事件给出的服务器实例清理；`RunawayCoreApi.match()`/`service(Class)` 不得返回已停止服务器或上一存档的实例；调用方不得跨服务端会话缓存服务接口。
 - 所有出局只能经过 `MatchApi.markOut`；所有计分只能经过 `ScoreApi`；所有任务事件不得调用积分接口。
 - 任务 JSON 只包含 `type`、`start_at`、`end_at` 和类型专属超参数；`type` 是带命名空间的 `Identifier`，通过 `Identifier.CODEC.partialDispatch` 和 `TaskTypeRegistry` 还原为可扩展的 `TaskConfig`，判定逻辑不在 JSON 中描述。
 - 内置任务类型使用 `runaway` 命名空间，附属模组注册的任务类型使用自己的 mod id 命名空间；任务类型 ID 不设固定枚举，重复注册被拒绝并记录 WARN。

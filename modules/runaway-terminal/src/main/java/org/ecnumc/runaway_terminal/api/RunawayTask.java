@@ -8,6 +8,8 @@ import org.jspecify.annotations.Nullable;
  * 所有具体任务类的抽象基类。
  * <p>
  * 当前仅保留公共生命周期骨架；后续子类覆盖自己的判定逻辑。
+ *
+ * @author liudongyu
  */
 public abstract class RunawayTask {
 	/**
@@ -25,7 +27,8 @@ public abstract class RunawayTask {
 	 *
 	 * @return 任务引用，尚未接入时返回 null
 	 */
-	public @Nullable TaskRef ref() {
+	@Nullable
+	public TaskRef ref() {
 		// TODO 返回任务引用
 		return null;
 	}
@@ -35,7 +38,8 @@ public abstract class RunawayTask {
 	 *
 	 * @return 任务配置，尚未接入时返回 null
 	 */
-	public @Nullable TaskConfig config() {
+	@Nullable
+	public TaskConfig config() {
 		// TODO 返回任务配置
 		return null;
 	}

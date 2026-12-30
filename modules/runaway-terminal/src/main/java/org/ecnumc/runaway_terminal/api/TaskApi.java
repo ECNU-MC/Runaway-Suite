@@ -12,14 +12,16 @@ import java.util.UUID;
 
 /**
  * 任务定义、任务调度和任务交互的公共服务接口。
+ *
+ * @author liudongyu
  */
 public interface TaskApi {
 	/**
 	 * 获取当前加载的任务定义。
 	 *
-	 * @return 任务 ID 到任务配置的映射，尚未实现时返回 null
+	 * @return 任务 ID 到任务配置的映射
 	 */
-	default @Nullable Map<Identifier, TaskConfig> definitions() {
+	default Map<Identifier, TaskConfig> definitions() {
 		// TODO 由 runaway_terminal 实现
 		return null;
 	}
@@ -30,7 +32,8 @@ public interface TaskApi {
 	 * @param type 任务类型 ID
 	 * @return 活跃任务引用，不存在时返回 null
 	 */
-	default @Nullable TaskRef activeTask(Identifier type) {
+	@Nullable
+	default TaskRef activeTask(Identifier type) {
 		// TODO 由 runaway_terminal 实现
 		return null;
 	}

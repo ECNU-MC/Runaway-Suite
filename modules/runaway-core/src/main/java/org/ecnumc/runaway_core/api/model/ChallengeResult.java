@@ -2,6 +2,8 @@ package org.ecnumc.runaway_core.api.model;
 
 /**
  * 起跑游戏的单次挑战结果。
+ *
+ * @author liudongyu
  */
 public enum ChallengeResult {
 	/**

@@ -5,6 +5,8 @@ import org.ecnumc.runaway_terminal.api.model.TaskRef;
 
 /**
  * 根据任务配置创建具体任务类实例的工厂。
+ *
+ * @author liudongyu
  */
 @FunctionalInterface
 public interface TaskFactory {

@@ -11,6 +11,8 @@ import java.util.UUID;
  * @param disqualified 是否被取消资格
  * @param penaltyCount 判罚次数
  * @param effectiveSurvivalTicks 有效存活 tick
+ *
+ * @author liudongyu
  */
 public record ScoreAccount(
 		UUID playerId,
