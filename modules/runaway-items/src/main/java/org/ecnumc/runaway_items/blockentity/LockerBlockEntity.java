@@ -22,6 +22,7 @@ import net.minecraft.world.level.block.entity.ContainerOpenersCounter;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import org.ecnumc.runaway_items.block.ParcelLockerBlock;
 
 public class LockerBlockEntity extends BaseContainerBlockEntity {
     public static final int SIZE = 27;
@@ -60,7 +61,7 @@ public class LockerBlockEntity extends BaseContainerBlockEntity {
     }
 
     public boolean isDelivery() {
-        return this.getBlockState().getBlock() instanceof org.ecnumc.runaway_items.block.ParcelLockerBlock locker && locker.isDelivery();
+        return this.getBlockState().getBlock() instanceof ParcelLockerBlock locker && locker.isDelivery();
     }
 
     @Override
