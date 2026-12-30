@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "condition": {
+        "type": "minecraft:survives_explosion"
+      },
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "runaway_items:pickup_locker"
+        }
+      ],
+      "rolls": 1
+    }
+  ],
+  "random_sequence": "runaway_items:blocks/pickup_locker"
+}

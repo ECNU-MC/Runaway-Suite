@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "runaway_items:block/adboard_amethyst"
+    },
+    "facing=east": {
+      "model": "runaway_items:block/adboard_amethyst",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "runaway_items:block/adboard_amethyst",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "runaway_items:block/adboard_amethyst",
+      "y": 270
+    }
+  }
+}

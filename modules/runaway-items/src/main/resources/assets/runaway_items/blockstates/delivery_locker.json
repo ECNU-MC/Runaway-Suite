@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "runaway_items:block/delivery_locker_body"
+    },
+    "facing=east": {
+      "model": "runaway_items:block/delivery_locker_body",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "runaway_items:block/delivery_locker_body",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "runaway_items:block/delivery_locker_body",
+      "y": 270
+    }
+  }
+}

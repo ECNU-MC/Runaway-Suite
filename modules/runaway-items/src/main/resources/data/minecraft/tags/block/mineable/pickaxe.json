@@ -1,0 +1,16 @@
+{
+  "replace": false,
+  "values": [
+    "runaway_items:evacuation_sign",
+    "runaway_items:giveup_sign",
+    "runaway_items:hunter_sign",
+    "runaway_items:origin_sign",
+    "runaway_items:task_sign",
+    "runaway_items:mystery_sign",
+    "runaway_items:sign_front",
+    "runaway_items:sign_back",
+    "runaway_items:sign_left",
+    "runaway_items:sign_right",
+    "runaway_items:hunter_door"
+  ]
+}
