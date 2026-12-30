@@ -1,7 +1,11 @@
 package org.ecnumc.runaway_items.block;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BlockGetter;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.phys.shapes.CollisionContext;
 
 public class FireworkBlock extends Block {
     // Matches the supplied model: x/z 4..11, y 0..16.
@@ -12,20 +16,12 @@ public class FireworkBlock extends Block {
     }
 
     @Override
-    protected VoxelShape getShape(
-            net.minecraft.world.level.block.state.BlockState state,
-            net.minecraft.world.level.BlockGetter level,
-            net.minecraft.core.BlockPos pos,
-            net.minecraft.world.phys.shapes.CollisionContext context) {
+    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
     }
 
     @Override
-    protected VoxelShape getCollisionShape(
-            net.minecraft.world.level.block.state.BlockState state,
-            net.minecraft.world.level.BlockGetter level,
-            net.minecraft.core.BlockPos pos,
-            net.minecraft.world.phys.shapes.CollisionContext context) {
+    protected VoxelShape getCollisionShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
         return SHAPE;
     }
 }
