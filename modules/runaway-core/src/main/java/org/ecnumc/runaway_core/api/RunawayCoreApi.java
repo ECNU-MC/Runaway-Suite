@@ -5,7 +5,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Runaway Suite 公共 API 的静态入口。
  * <p>
- * 所有方法都必须在服务端主线程调用；当前仅提供占位实现，具体服务由核心模块后续注册。
+ * 所有方法都必须在服务端主线程调用；每次调用都通过当前服务端解析服务表，不缓存跨会话实例。
  *
  * @author liudongyu
  */
@@ -17,8 +17,7 @@ public final class RunawayCoreApi {
 	 */
 	@Nullable
 	public static MatchApi match() {
-		// TODO 从当前服务端的服务注册表获取 MatchApi
-		return null;
+		return RunawayServices.find(MatchApi.class);
 	}
 
 	/**
