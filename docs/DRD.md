@@ -20,7 +20,7 @@
 
 | 模块 | 优先级 | 职责 | 对外提供 |
 | --- | --- | --- | --- |
-| `runaway-core` | P0 | 比赛状态机、权威时钟、暂停、起跑 15 秒计时、捕获生效状态、出局记录、服务注册、公共 API 与事件 | `MatchApi`、`RunawayServices`、公共事件与数据类型 |
+| `runaway-core` | P0 | 比赛状态机、权威时钟、暂停、起跑 15 秒计时、捕获生效状态、出局记录、服务注册、公共 API 与事件 | `MatchApi`、`EscaperDirectory`、`RunawayServices`、公共事件与数据类型 |
 | `runaway-roster` | P0 | 名单导入、学校、角色、队长、内鬼标签、猎人的 `hunterCaptureEnabled`、DQ 标记、密告封禁标记 | `RosterApi` |
 | `runaway-hunter` | P0 | 空手左键捕获校验、8 秒冷却、一次挥击一个主目标、有效捕获计数、最佳猎人数据 | `HunterApi` |
 | `runaway-terminal` | P0 | 任务 JSON 加载与冻结、任务调度、任务基类与四个内置任务子类、任务类型注册表、组队登记、红包警报状态、指认进度、烟花箱进度 | `TaskApi`、`TaskTypeRegistry` |
@@ -55,7 +55,9 @@
 - 进入 `SETTLED` 时，core 对所有仍未出局的逃走者执行 `markOut(uuid, EVACUATION_FAILED)`；成功撤离者此前已经出局，不会被再次处理。
 - `paused` 是独立布尔值，不改变阶段。暂停期间时钟、任务、冷却、保护窗口、撤离引导都不推进；捕获、任务交互、撤离和 QTE 等规则操作拒绝执行。
 - `captureEnabled` 初始为 false；到配置的默认捕获生效时刻时，若未被裁判台覆盖，则自动置为 true。裁判台提前或延后开关会把 `captureOverridden` 置为 true，后续不再自动切换。
+- `MatchApi` 同时暴露赛程控制：`warmup`、`reset`、`freeze`、`start`、`end`、`pause`、`resume`、`setCaptureEnabled(boolean)` 和 `snapshot`。`freeze` 仅接受 `RESET` 且配置校验通过；`start` 仅接受 `DEPLOYMENT_FROZEN`；`end` 仅接受 `SETTLED`。`pause` 在 `WARMUP`、`RESET`、`DEPLOYMENT_FROZEN`、`RUNNING`、`EVACUATION` 可用；`setCaptureEnabled` 在 `DEPLOYMENT_FROZEN`、`RUNNING`、`EVACUATION` 可用，调用即视为人工覆盖。控制方法的权限与二次确认由 referee 负责。
 - 起跑游戏使用独立于比赛时钟的 `remainingTicks` 队列计时，只要求在开赛前阶段使用；暂停时同样冻结。每名挑战者 15 秒超时后由 core 记为 `TIMEOUT`，成功/失败只由裁判台登记，core 不据此修改捕获状态。
+- 起跑游戏队列长度为 `start_challenge_count`，按列表顺序逐个计时；超时或裁判登记 `SUCCESS`/`FAILURE` 后立即推进到下一位并重置完整倒计时。`currentResult` 保存最近一次已结束挑战者的结果，全部结束后 `currentIndex` 等于队列长度且 `remainingTicks` 为 0。
 - 所有时间配置从 TOML 的秒值转换为内部 tick（20 tick/秒）。
 
 ### 3.2 出局与幂等
@@ -77,6 +79,10 @@ core 是“谁仍然在比赛中”的唯一来源。`markOut` 按以下顺序�
 | `UNORGANIZED_CAPTURE` | referee 登记的未组队定位抓捕 | 立即折算为当前总分的 10% | 不增加 |
 
 判罚 DQ 与出局是两个状态：已经出局的玩家被追加 DQ 时只更新 roster 的 `disqualified` 标记，`markOut` 仍保持原出局记录。所有派发事件都要检查当前阶段、暂停状态和模块是否注册，不能反向修改已经写入的出局记录。
+
+`markOut` 先检查已有出局记录，再校验暂停与阶段；新出局仅在未暂停且阶段为 `RUNNING` 或 `EVACUATION` 时接受，`CAPTURED` 还要求捕获已生效，`EVACUATED` 仅限 `EVACUATION`。`EVACUATION_FAILED` 只能由 core 进入 `SETTLED` 时内部调用，不对外接受；该调用在阶段切换后对每个尚未出局的逃走者逐一写入记录并发布 `PlayerOutEvent`。
+
+`EscaperDirectory` 是 core 定义的角色查询扩展点，由 roster 在服务端启动时实现并注册。终场时 core 用它取得全部逃走者 UUID（含离线和已出局，不含猎人），再过滤出尚未出局者；未注册时 core 记录 WARN 并跳过自动终场出局，其他逻辑不受影响。
 
 ### 3.3 公共 API 与事件
 
@@ -110,8 +116,9 @@ public final class RunawayCoreApi {
 
 公共接口与关键方法：
 
-- 各接口位于所属模块的 `api` 包：core 提供 `MatchApi`，roster 提供 `RosterApi`，hunter 提供 `HunterApi`，terminal 提供 `TaskApi`/`TaskTypeRegistry`，score 提供 `ScoreApi`，isolation 提供 `IsolationApi`，recovery 提供 `RecoveryApi`，qte 提供 `QteApi`。
-- `MatchApi`：`phase()`、`ticks()`、`isPaused()`、`isCaptureEnabled()`、`isAcceptingGameplay()`、`outcome(UUID)`、`markOut(...)`、`startChallenge(...)`。
+- 各接口位于所属模块的 `api` 包：core 提供 `MatchApi`、`EscaperDirectory`，roster 提供 `RosterApi`，hunter 提供 `HunterApi`，terminal 提供 `TaskApi`/`TaskTypeRegistry`，score 提供 `ScoreApi`，isolation 提供 `IsolationApi`，recovery 提供 `RecoveryApi`，qte 提供 `QteApi`。
+- `MatchApi`：`phase()`、`ticks()`、`isPaused()`、`isCaptureEnabled()`、`isAcceptingGameplay()`、赛程控制 `warmup()`/`reset()`/`freeze()`/`start()`/`end()`/`pause()`/`resume()`/`setCaptureEnabled(boolean)`、`outcome(UUID)`、`markOut(...)`、`queueStartChallenge(...)`、`registerStartChallengeResult(...)`、`snapshot()`。
+- `EscaperDirectory`：`escaperIds()`；由 roster 实现并注册，返回全部逃走者 UUID（含离线和已出局，不含猎人）。
 - `RosterApi`：`find(UUID)`、`bySchool(String)`、`setHunterCaptureEnabled(...)`、`revealMole(UUID)`、`disqualify(...)`。
 - `HunterApi`：`tryCapture(...)`、`stats(UUID)`、`bestHunters()`。
 - `TaskApi`：`definitions()`、`activeTask(Identifier type)`、`registerTeam(...)`、`requestEnvelope(...)`、`accuse(...)`、`clearAlarm(...)`、`claimFirework(...)`；具体判定由活跃任务子类完成。
@@ -119,16 +126,14 @@ public final class RunawayCoreApi {
 - `IsolationApi`：`isIsolated(UUID)`、`reapply(ServerPlayer)`。
 - `RecoveryApi`：P1 恢复接口，`protectionTicksRemaining(UUID)`、`isProtected(UUID)`。
 
-事件通过 `NeoForge.EVENT_BUS` 在服务端主线程同步发布，事件类定义在 core 的 `api.event` 包中：
+事件通过 `NeoForge.EVENT_BUS` 在服务端主线程同步发布。core 的 `api.event` 包提供以下事件：
 
 - `MatchPhaseChangedEvent`
 - `PlayerOutEvent`
-- `TaskStateChangedEvent`
-- `ScoreChangedEvent`
-- `HunterStatsChangedEvent`
-- `RosterChangedEvent`
 
-任务事件不发给积分模块，积分模块也不订阅 `TaskStateChangedEvent`；猎人统计事件不进入个人积分。
+`MatchPhaseChangedEvent` 携带 `server`、`previousPhase`、`phase`、`captureEnabled`、`captureOverridden`、`paused`，在阶段变化、暂停/恢复以及捕获生效状态变化时发布；`PlayerOutEvent` 携带 `server` 与 `OutcomeRecord`，每次首次出局发布一次。
+
+`TaskStateChangedEvent`、`ScoreChangedEvent`、`HunterStatsChangedEvent`、`RosterChangedEvent` 分别由 terminal、score、hunter、roster 在自己的 `api.event` 包中定义并发布，核心不依赖这些事件的数据模型。任务事件不发给积分模块，积分模块也不订阅 `TaskStateChangedEvent`；猎人统计事件不进入个人积分。
 
 ## 4. 模块设计
 
@@ -139,6 +144,7 @@ public final class RunawayCoreApi {
 - `mole` 和 `whistleBlocked` 都在 roster 中；`revealMole` 清除内鬼标签并禁止后续密告登记。
 - `hunterCaptureEnabled` 的 `true`/`false` 是猎人权限的唯一判定字段。飞行猎人不另设状态；`false` 同时代表不可捕获猎人和飞行猎人。
 - DQ 只修改 roster 标记；活动玩家的隔离由 core 的出局记录和 referee 命令共同触发。
+- roster 实现并注册 `EscaperDirectory`，返回名单中的全部逃走者 UUID（含已出局和离线，不含猎人），供 core 在终场结算时筛选未出局逃走者。
 - `RosterApi` 的实现不 import 任何兄弟模块类。
 
 ### 4.2 hunter
@@ -355,7 +361,7 @@ public record TaskItemData(
 
 ### 7.1 TOML 配置
 
-TOML 使用 NeoForge server config，每个模块一份 `<modid>-server.toml`。时间值单位为秒，服务内部转换为 tick。
+NeoForge 26.3 的 `ModConfig.Type` 为 `LOCAL`、`CLIENT`、`SYNCED`、`STARTUP`，没有旧的 `SERVER`。服务端配置使用 `SYNCED`（仅服务端启动时加载，可被存档 `syncedconfig` 覆盖，并同步给客户端）；各模块注册时显式指定文件名为 `<modid>-server.toml`，保持下表路径口径。时间值单位为秒，服务内部转换为 tick（20 tick/秒）。
 
 | 配置文件 | 键 | 默认值/说明 |
 | --- | --- | --- |
@@ -693,6 +699,7 @@ sequenceDiagram
 
 - 每个功能模块的 `neoforge.mods.toml` 声明 `runaway_core` required；公共 API 位于所属模块的 `api` 包，跨模块只消费对方 API 接口并通过服务注册表查询，不引用实现类。
 - 服务注册表按 `MinecraftServer` 实例建立和释放，`ServerStoppedEvent` 按事件给出的服务器实例清理；`RunawayCoreApi.match()`/`service(Class)` 不得返回已停止服务器或上一存档的实例；调用方不得跨服务端会话缓存服务接口。
+- core 通过 `EscaperDirectory` 获取全部逃走者并在 65:00 只对尚未出局者结算；未注册该扩展点时记录 WARN 并跳过自动终场出局。
 - 所有出局只能经过 `MatchApi.markOut`；所有计分只能经过 `ScoreApi`；所有任务事件不得调用积分接口。
 - 任务 JSON 只包含 `type`、`start_at`、`end_at` 和类型专属超参数；`type` 是带命名空间的 `Identifier`，通过 `Identifier.CODEC.partialDispatch` 和 `TaskTypeRegistry` 还原为可扩展的 `TaskConfig`，判定逻辑不在 JSON 中描述。
 - 内置任务类型使用 `runaway` 命名空间，附属模组注册的任务类型使用自己的 mod id 命名空间；任务类型 ID 不设固定枚举，重复注册被拒绝并记录 WARN。
