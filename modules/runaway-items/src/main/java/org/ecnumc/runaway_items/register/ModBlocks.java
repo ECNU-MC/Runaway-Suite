@@ -68,6 +68,8 @@ public final class ModBlocks {
 			BLOCKS.registerBlock("giveup_sign", MetalSignBlock::new, RunawayItemsBlockProperties::metalSign);
 	public static final DeferredBlock<MetalSignBlock> EVACUATION_SIGN_BLOCK =
 			BLOCKS.registerBlock("evacuation_sign", MetalSignBlock::new, RunawayItemsBlockProperties::metalSign);
+	public static final DeferredBlock<Block> HUNTER_BLOCK =
+			BLOCKS.registerSimpleBlock("hunter_block", RunawayItemsBlockProperties::hunterBlock);
 
 	public static final DeferredBlock<FlagBlock> FLAG_BLOCK =
 			ModBlocks.BLOCKS.registerBlock("flag", FlagBlock::new, FlagBlock::flagProperties);
