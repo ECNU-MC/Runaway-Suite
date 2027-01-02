@@ -67,6 +67,8 @@ public final class ModItems {
             ITEMS.registerSimpleBlockItem("giveup_sign", ModBlocks.GIVEUP_SIGN_BLOCK);
 	public static final DeferredItem<BlockItem> EVACUATION_SIGN_ITEM =
             ITEMS.registerSimpleBlockItem("evacuation_sign", ModBlocks.EVACUATION_SIGN_BLOCK);
+	public static final DeferredItem<BlockItem> HUNTER_BLOCK_ITEM =
+            ITEMS.registerSimpleBlockItem("hunter_block", ModBlocks.HUNTER_BLOCK);
 
 	private ModItems() {
 	}

@@ -1,6 +1,7 @@
 package org.ecnumc.runaway_items.common.block;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -146,6 +147,21 @@ public final class RunawayItemsBlockProperties {
 				.strength(2.0F, 3.0F)
 				.sound(SoundType.WOOD)
 				.ignitedByLava();
+	}
+
+	public static BlockBehaviour.Properties hunterBlock() {
+		// Exact block behaviour properties of vanilla bedrock.
+		return BlockBehaviour.Properties.of()
+				.mapColor(MapColor.STONE)
+				.instrument(NoteBlockInstrument.BASEDRUM)
+				.strength(-1.0F, 3600000.0F)
+				.noLootTable()
+				.isValidSpawn(RunawayItemsBlockProperties::neverSpawn);
+	}
+
+	private static boolean neverSpawn(
+			BlockState state, BlockGetter level, BlockPos pos, EntityType<?> entityType) {
+		return false;
 	}
 
 	public static BlockBehaviour.Properties lockerGateModel() {
