@@ -1,5 +1,7 @@
 package org.ecnumc.runaway_core.config;
 
+import net.minecraft.SharedConstants;
+
 /**
  * 核心模块配置的不可变快照。
  *
@@ -17,10 +19,6 @@ public record MatchConfigSnapshot(
 		int startChallengeCount,
 		int startChallengeTimeoutSeconds
 ) {
-	/**
-	 * 每游戏秒对应的 tick 数。
-	 */
-	public static final int TICKS_PER_SECOND = 20;
 
 	/**
 	 * 与配置默认值一致的默认快照。
@@ -33,7 +31,7 @@ public record MatchConfigSnapshot(
 	 * @return 主赛程时长（tick）
 	 */
 	public long mainDurationTicks() {
-		return (long) this.mainDurationSeconds * TICKS_PER_SECOND;
+		return (long) this.mainDurationSeconds * SharedConstants.TICKS_PER_SECOND;
 	}
 
 	/**
@@ -42,7 +40,7 @@ public record MatchConfigSnapshot(
 	 * @return 撤离阶段时长（tick）
 	 */
 	public long evacuationDurationTicks() {
-		return (long) this.evacuationDurationSeconds * TICKS_PER_SECOND;
+		return (long) this.evacuationDurationSeconds * SharedConstants.TICKS_PER_SECOND;
 	}
 
 	/**
@@ -51,7 +49,7 @@ public record MatchConfigSnapshot(
 	 * @return 捕获默认生效时刻（tick）
 	 */
 	public long captureEnabledDefaultTicks() {
-		return (long) this.captureEnabledDefaultSeconds * TICKS_PER_SECOND;
+		return (long) this.captureEnabledDefaultSeconds * SharedConstants.TICKS_PER_SECOND;
 	}
 
 	/**
@@ -60,7 +58,7 @@ public record MatchConfigSnapshot(
 	 * @return 起跑游戏超时（tick）
 	 */
 	public long startChallengeTimeoutTicks() {
-		return (long) this.startChallengeTimeoutSeconds * TICKS_PER_SECOND;
+		return (long) this.startChallengeTimeoutSeconds * SharedConstants.TICKS_PER_SECOND;
 	}
 
 	/**
